@@ -132,6 +132,19 @@ def suite_overlay(b):
     report('A12 WA 设置主页自动抓取（Windows）', ok12 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
 
+    # A13 Windows 设置主页「真机链」复刻（快照 whatsapp-20261129-132636-2）：
+    # 面板根 459→458x0 零高套娃→五层 458→listbox→卡片，照片在深度 ~24；
+    # 面板内无 img/canvas（快照实据），头像是纯 div 的分层 CSS 背景
+    # （渐变叠图、计算值不以 url( 开头）——3.9.0 媒体判据要求 url( 在首位，
+    # 对此完全失明：真机日志签名 rail-click 连点 + 只 sent:avatar-only、
+    # wa:cloaked 一次未现。A12 的浅链 + 裸 url( 背景测不出这一类。
+    sent, _, errs = scenario(base + '/whatsapp-win-settings-real/', 45,
+                             "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
+                             viewport=VP_WIN)
+    ok13 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
+    report('A13 WA 设置主页自动抓取（Windows 真机链·分层背景头像）', ok13 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
+
     # A5 每号一次标记：抓到后置标记，重载后不再自动打开
     pg = b.new_page(viewport={'width': 1242, 'height': 864})
     errs5 = []

@@ -2,7 +2,12 @@
 <!-- 仿真依据：whatsapp-20261129-124526-2 真机快照（Windows，窗口 1529×968）。
      商家资料整页在左轨（64）右侧整片打开：页壳 1465、内层 1417、内容列 1000
      （宽窗下内容列被拉宽到 1000，超出旧判据 560–840 → 整页识别失败、页面不关）。
-     照片 128 方形（内含 120 img），祖先宽度链 1000→1417→1465→1529。 -->
+     照片 128 方形（内含 120 img），祖先宽度链 1000→1417→1465→1529。
+     3.9.1 补真机字段结构（快照实据）：封面块（400×225，带编辑钮）→照片行→
+     分区标题「业务信息」（role=heading 的 span）→字段组（40 图标格 +
+     标签 span ~13px / 值 span ~17px 上下叠）。3.9.0 的通用扫描按 DOM 序取第一个
+     ≥16px 叶子，把分区标题「业务信息」当成商企名称抓走（真机账号卡已实锤）；
+     正确值必须锚定「商企名称」标签取值。 -->
 <header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
   <button style="width:40px;height:40px">💬</button>
   <button style="width:40px;height:40px">📞</button>
@@ -19,11 +24,27 @@
 <div id="wa-biz" style="display:none;position:fixed;left:64px;top:0;width:1465px;height:100vh;background:#f0f2f5;z-index:2">
   <header style="width:1465px;height:64px;display:flex;align-items:center;gap:12px;background:#fff"><button id="wa-biz-back" style="width:40px;height:40px">✕</button><h2 style="font-size:19px">个人主页</h2></header>
   <div style="width:1417px;margin:0 auto">
-    <div style="width:1000px;margin:0 auto;background:#fff;padding:24px 0">
-      <div style="display:flex;justify-content:flex-start;padding:0 24px"><div id="wa-biz-photo" style="width:128px;height:128px;border-radius:50%"><img id="wa-biz-img" width="120" height="120" alt=""></div></div>
-      <div style="padding:12px 24px"><div style="font-size:14px;color:#667781">商企名称</div><div style="font-size:17px">AXPM Services</div></div>
-      <div style="padding:12px 24px"><div style="font-size:14px;color:#667781">电话号码</div><div style="font-size:17px">+852 6123 4567</div></div>
-      <div style="padding:12px 24px"><div style="font-size:14px;color:#667781">描述</div><div style="font-size:17px">Global accounts, source supply</div></div>
+    <div style="width:1000px;margin:0 auto;background:#fff;padding:0 0 24px">
+      <div style="width:400px;height:225px;background:#dfe5e7;position:relative">
+        <button style="position:absolute;right:12px;top:12px;width:100px;height:40px"><span style="font-size:14px">编辑</span></button>
+      </div>
+      <div style="display:flex;justify-content:flex-start;padding:0 24px;margin-top:-20px">
+        <div id="wa-biz-photo" style="width:128px;height:128px;border-radius:50%;background:#fff"><img id="wa-biz-img" width="120" height="120" alt=""></div>
+        <button style="width:98px;height:40px;margin-left:auto"><span style="font-size:14px">编辑</span></button>
+      </div>
+      <div style="padding:20px 24px 4px"><span role="heading" style="font-size:19px;font-weight:600">业务信息</span></div>
+      <div style="display:flex;gap:16px;padding:14px 24px;align-items:flex-start">
+        <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+        <div><span style="display:block;font-size:13px;color:#667781">商企名称</span><span style="display:block;font-size:17px">AXPM Services</span></div>
+      </div>
+      <div style="display:flex;gap:16px;padding:14px 24px;align-items:flex-start">
+        <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+        <div><span style="display:block;font-size:13px;color:#667781">电话号码</span><span style="display:block;font-size:17px">+852 6123 4567</span></div>
+      </div>
+      <div style="display:flex;gap:16px;padding:14px 24px;align-items:flex-start">
+        <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+        <div><span style="display:block;font-size:13px;color:#667781">描述</span><span style="display:block;font-size:17px">Global accounts, source supply</span></div>
+      </div>
     </div>
   </div>
 </div>

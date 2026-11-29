@@ -1,0 +1,99 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0} div,span,header,h2{box-sizing:border-box}</style></head><body>
+<!-- 仿真依据：whatsapp-20261129-132636-2 / -132639 真机快照（Windows 1529×968）＋
+     3.9.0 真机日志签名（rail-click 连点、只 sent:avatar-only、无 wa:cloaked）。
+     忠实复刻 whatsapp-20261129-132636-2 设置主页链：面板根 459x968 → 458x0 →
+     五层 458x968 → 页眉(无钮,h2>span>span>span>span=Ching) + 内容 458x904 →
+     搜索 458x48 + 列表 458x856>458x856>listbox 458x832 → 卡片 442x237>442x157 →
+     状态行 156x60 + 照片 120x123>120x120（深度≈24）；菜单为 role=option 按钮 442x68。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:1">
+  <header style="height:64px;display:flex;align-items:center;padding:0 16px"><span style="font-size:19px">WhatsApp</span><button style="width:40px;height:40px">＋</button><button style="width:40px;height:40px">⋮</button></header>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:2">
+ <div style="width:458px;height:0">
+  <span style="display:block;width:458px;height:968px">
+   <div style="width:458px;height:968px">
+    <span style="display:block;width:458px;height:968px">
+     <div style="width:458px;height:968px">
+      <div style="width:458px;height:968px">
+       <div style="width:458px;height:968px;position:relative">
+        <header style="height:64px;display:flex;align-items:center;padding:0 20px"><div style="width:418px;height:28px"><div><h2 style="margin:0"><span><span><span><span style="font-size:19px">Ching</span></span></span></span></h2></div></div></header>
+        <div style="width:458px;height:904px">
+         <div style="width:458px;height:48px;padding:4px 20px"><div><div><div><span style="display:inline-block;width:20px;height:20px"></span></div><div style="width:370px;height:20px"><input type="text" placeholder="搜索" style="width:370px;height:20px"></div></div></div></div>
+         <div style="width:458px;height:856px">
+          <div style="width:458px;height:856px">
+           <div role="listbox" style="width:458px;height:832px">
+            <div style="width:442px;height:237px;margin:0 auto">
+             <div style="width:442px;height:157px;position:relative">
+              <div style="width:156px;height:60px"><div style="width:156px;height:40px;font-size:13px">Share a thought</div><div style="width:24px;height:24px"></div><div style="width:8px;height:8px"></div></div>
+              <div id="photo-outer" style="width:120px;height:123px;margin:0 auto">
+               <div id="photo" style="width:120px;height:120px;border-radius:50%"></div>
+              </div>
+             </div>
+            </div>
+            <div id="menu" style="width:442px;margin:0 auto"></div>
+           </div>
+          </div>
+         </div>
+        </div>
+       </div>
+      </div>
+     </div>
+    </span>
+   </div>
+  </span>
+ </div>
+</div>
+<script>
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-rail-img').src = PNG;
+document.querySelector('.wa-list-av').src = PNG;
+var titles = ['个人主页','账户','隐私','对话','通知','键盘快捷方式','帮助与反馈','退出'];
+var menu = document.getElementById('menu');
+titles.forEach(function (t, i) {
+  var b = document.createElement('button');
+  b.setAttribute('role', 'option');
+  b.style.cssText = 'display:block;width:442px;height:' + (i === 7 ? 60 : 68) + 'px;background:none;border:none;padding:0;text-align:left';
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:16px;height:100%;padding:0 8px';
+  var ic = document.createElement('div');
+  ic.style.cssText = 'width:40px;height:40px;flex:none';
+  ic.innerHTML = '<svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg>';
+  var tx = document.createElement('div');
+  tx.style.cssText = 'font-size:17px';
+  tx.textContent = t;
+  row.appendChild(ic); row.appendChild(tx); b.appendChild(row); menu.appendChild(b);
+});
+var av = 'bglayer'; // 3.9.1 复现定版：头像为分层背景（渐变叠图），计算值不以 url( 开头
+var photo = document.getElementById('photo');
+if (av === 'bg') {
+  photo.style.backgroundImage = 'url(' + PNG + ')';
+} else if (av === 'img') {
+  var im = document.createElement('img'); im.width = 120; im.height = 120; im.src = PNG; photo.appendChild(im);
+} else if (av === 'bgdeep') {
+  var svg = '<svg width="120" height="120">';
+  for (var i = 0; i < 30; i++) svg += '<path d="M0 ' + i + ' h10" stroke="#ccc"/>';
+  svg += '</svg>';
+  var holder = document.createElement('div');
+  holder.innerHTML = svg;
+  var fill = document.createElement('div');
+  fill.style.cssText = 'width:120px;height:120px;border-radius:50%;background-image:url(' + PNG + ')';
+  holder.appendChild(fill);
+  photo.appendChild(holder);
+} else if (av === 'bglayer') {
+  photo.style.backgroundImage = 'linear-gradient(rgba(0,0,0,0.05), rgba(0,0,0,0.05)), url(' + PNG + ')';
+}
+var st = document.getElementById('wa-settings');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ st.style.display = st.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+</script>
+<script src="../overlay.js"></script>
+</body></html>
