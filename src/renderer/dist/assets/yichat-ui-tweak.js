@@ -37,6 +37,14 @@
   }
   var EN = {
     'API Key 管理': 'API Keys',
+    '指定 WhatsApp 账号类型': 'Set WhatsApp account types', '个人版': 'Personal', '商家版': 'Business',
+    '保存': 'Save', '已保存': 'Saved', '请至少填一项': 'Fill in at least one field',
+    '手填商家资料': 'Enter business details manually', '商企名称': 'Business name', '电话号码': 'Phone number',
+    '手填资料': 'Fill in manually', '商家资料未自动抓到': 'Business details not captured', '指定类型': 'Set type',
+    'WhatsApp 账号待指定类型': 'WhatsApp account type not set',
+    '这些账号在指定类型前不会自动抓取资料，点右侧按钮一次性指定。': 'These accounts will not auto-capture profiles until a type is set. Use the button to set all types now.',
+    '：商企名称和电话没有自动抓到，手填一次即可，之后不再自动抓取。': ': business name and phone were not captured automatically. Fill them in once; they will not be auto-captured again.',
+    '从「WhatsApp 商家版」入口新建的账号已自动是商家版；这里只处理 WhatsApp 入口下的账号。类型选错随时可改，改完对应流程会重新抓取。': 'Accounts created from the "WhatsApp Business" entry are already business accounts. This only covers accounts under the WhatsApp entry. You can change a type anytime; the matching flow will re-capture afterwards.',
     '性能监控': 'Performance',
     '凌晨好': 'Good night',
     '上午好': 'Good morning',
@@ -1171,7 +1179,7 @@
   }
   var PLAT_FALLBACK_NAMES = {
     metabiz: 'Meta Business', facebook: 'Facebook', messenger: 'Messenger',
-    instagram: 'Instagram', telegram: 'Telegram', whatsapp: 'WhatsApp',
+    instagram: 'Instagram', telegram: 'Telegram', whatsapp: 'WhatsApp', whatsappbiz: 'WhatsApp 商家版',
     line: 'Line', linebiz: 'Line Business', zalo: 'Zalo', x: 'X', tiktok: 'TikTok',
     textnow: 'TextNow', gmessages: 'Google Messages', gvoice: 'Google Voice',
     gchat: 'Google Chat', snapchat: 'Snapchat', signal: 'Signal', chrome: 'Chrome'
@@ -1206,6 +1214,308 @@
   function bindHealthAll() {
     var list = document.querySelectorAll('webview');
     for (var i = 0; i < list.length; i++) bindHealth(list[i]);
+  }
+
+  // —— 3.9.4 WhatsApp 类型绑定 + 商家手填兜底（宿主侧）——
+  // 平台列表里「WhatsApp」与「WhatsApp 商家版」是同级入口，入口即类型：
+  // whatsappbiz 平台的号恒为商家版；whatsapp 平台的号默认个人版，只有
+  // 存量号（升级前已存在）需要一次性指定。类型事实源存宿主 localStorage
+  // yc-wa-types-v1（bundle 不碰这个键，不会被 React 状态回写冲掉）；
+  // 存量号 id 快照存 yc-wa-legacy-v1，未指定前 overlay 不跑任何抓取。
+  // 类型与手填值经 executeJavaScript 同步进对应 webview 的页面
+  // localStorage（yc-acct-type-v1 / yc-manual-profile-v1），overlay 以
+  // 页面存储为准运行——与回归夹具的种子口径完全一致。
+  var WA_TYPES_KEY = 'yc-wa-types-v1';
+  var WA_INIT_KEY = 'yc-wa-type-init-v1';
+  var WA_LEGACY_KEY = 'yc-wa-legacy-v1';
+  var WA_MANUAL_KEY = 'yc-manual-profiles-v1';
+  var WA_NEEDED_KEY = 'yc-manual-needed-v1';
+  function waJson(key, dft) {
+    try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return (v && typeof v === 'object') ? v : dft; } catch (e) { return dft; }
+  }
+  function waSetJson(key, obj) { try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) {} }
+  function waTypes() { return waJson(WA_TYPES_KEY, {}); }
+  function waManualStore() { return waJson(WA_MANUAL_KEY, {}); }
+  function waNeededStore() { return waJson(WA_NEEDED_KEY, {}); }
+  function waLegacyIds() {
+    try { var v = JSON.parse(localStorage.getItem(WA_LEGACY_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  function waAccounts(plat) {
+    try { var a = JSON.parse(localStorage.getItem('yichat_accounts_' + plat) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function waFindAccount(plat, id) {
+    var arr = waAccounts(plat);
+    for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].id === id) return arr[i];
+    return null;
+  }
+  function waInitLegacy() {
+    try {
+      if (localStorage.getItem(WA_INIT_KEY)) return;
+      var ids = waAccounts('whatsapp').map(function (a) { return a && a.id; }).filter(Boolean);
+      localStorage.setItem(WA_LEGACY_KEY, JSON.stringify(ids));
+      localStorage.setItem(WA_INIT_KEY, '1');
+    } catch (e) {}
+  }
+  // 账号有效类型：whatsappbiz 恒 biz；whatsapp 依次查指定表、账号记录
+  // 字段（备份恢复可能带回）；都无且非存量（升级后新建）→ 按入口定型
+  // personal 并落表；存量未指定 → ''（overlay 不跑抓取）
+  function waTypeFor(plat, acc) {
+    if (!acc || !acc.id) return '';
+    if (plat === 'whatsappbiz') return 'biz';
+    if (plat !== 'whatsapp') return '';
+    var types = waTypes();
+    if (types[acc.id] === 'personal' || types[acc.id] === 'biz') return types[acc.id];
+    if (acc.waType === 'personal' || acc.waType === 'biz') return acc.waType;
+    if (waLegacyIds().indexOf(acc.id) < 0) {
+      types[acc.id] = 'personal';
+      waSetJson(WA_TYPES_KEY, types);
+      return 'personal';
+    }
+    return '';
+  }
+  function waUntypedLegacy() {
+    var legacy = waLegacyIds();
+    return waAccounts('whatsapp').filter(function (a) {
+      return a && legacy.indexOf(a.id) >= 0 && !waTypeFor('whatsapp', a);
+    });
+  }
+  function waPrefillType(acc) {
+    var nm = String((acc && acc.name) || '');
+    if (nm === '业务信息' || nm.indexOf('AXPM') >= 0) return 'biz';
+    return 'personal'; // Ching 与其它默认个人版，用户可在弹窗里改
+  }
+  function waParsePartition(el) {
+    var p = (el && el.getAttribute && el.getAttribute('partition')) || '';
+    var m = /^persist:(whatsapp|whatsappbiz)-(.+)$/.exec(p);
+    return m ? { plat: m[1], acct: m[2] } : null;
+  }
+  function bindWaManual(el) {
+    if (!el || el.__ycWaBound) return;
+    el.__ycWaBound = true;
+    el.addEventListener('ipc-message', function (e) {
+      try {
+        if (!e || e.channel !== 'scrm:profile-manual-needed') return;
+        var info = waParsePartition(el);
+        if (!info) return;
+        if (waManualStore()[info.acct]) return;
+        var nd = waNeededStore();
+        if (!nd[info.acct]) {
+          nd[info.acct] = { plat: info.plat, ts: Date.now() };
+          waSetJson(WA_NEEDED_KEY, nd);
+        }
+      } catch (err) {}
+    });
+  }
+  function syncWaWebview(el) {
+    var info = waParsePartition(el);
+    if (!info) return;
+    bindWaManual(el);
+    var url = '';
+    try { url = el.getURL ? String(el.getURL() || '') : ''; } catch (e) {}
+    if (url.indexOf('whatsapp') < 0) return; // 页面还没落到 WA：本拍不推，下拍再来
+    var acc = waFindAccount(info.plat, info.acct);
+    var type = info.plat === 'whatsappbiz' ? 'biz' : (acc ? waTypeFor(info.plat, acc) : (waTypes()[info.acct] || ''));
+    var manual = waManualStore()[info.acct] || null;
+    var sig = type + '|' + (manual ? manual.name + '|' + manual.phone : '');
+    if (el.__ycWaSyncSig === sig) return;
+    el.__ycWaSyncSig = sig;
+    var js = "(function(){try{" +
+      "var t=" + JSON.stringify(type) + ";" +
+      "if(t){localStorage.setItem('yc-acct-type-v1',t);if(window.__scrmTransOverlay&&window.__scrmTransOverlay.setWaType)window.__scrmTransOverlay.setWaType(t);}" +
+      "var m=" + JSON.stringify(manual) + ";" +
+      "if(m){localStorage.setItem('yc-manual-profile-v1',JSON.stringify(m));}else{localStorage.removeItem('yc-manual-profile-v1');}" +
+      "return 1;}catch(e){return 0;}})()";
+    try {
+      var p = el.executeJavaScript(js, true);
+      if (p && p.then) p.then(function (r) { if (!r) el.__ycWaSyncSig = ''; }, function () { el.__ycWaSyncSig = ''; });
+    } catch (e) { el.__ycWaSyncSig = ''; }
+  }
+  // 手填值对账号卡记录有最高优先级：bundle 状态回写若把记录改回旧值，
+  // 这里按手填存储纠正回来（只在不一致时写，避免无谓 churn）
+  function waEnforceManual() {
+    var mp = waManualStore();
+    var plats = ['whatsapp', 'whatsappbiz'];
+    for (var pi = 0; pi < plats.length; pi++) {
+      var arr = waAccounts(plats[pi]);
+      var dirty = false;
+      for (var i = 0; i < arr.length; i++) {
+        var a = arr[i], m = a && mp[a.id];
+        if (!m) continue;
+        if (a.name !== m.name || (m.phone && a.phone !== m.phone)) {
+          a.name = m.name;
+          if (m.phone) a.phone = m.phone;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        try { localStorage.setItem('yichat_accounts_' + plats[pi], JSON.stringify(arr)); } catch (e) {}
+        try { window.dispatchEvent(new CustomEvent('yichat-accounts-changed')); } catch (e) {}
+        dropAcctSnapshot();
+      }
+    }
+  }
+  function syncWaAll() {
+    var list = document.querySelectorAll('webview');
+    for (var i = 0; i < list.length; i++) { try { syncWaWebview(list[i]); } catch (e) {} }
+    waEnforceManual();
+  }
+  function waClearSyncSigs() {
+    var list = document.querySelectorAll('webview');
+    for (var i = 0; i < list.length; i++) list[i].__ycWaSyncSig = '';
+  }
+  // —— 弹窗（与未读弹窗同形态：遮罩 + 卡片，点遮罩关）——
+  function waModalShell(id, titleText) {
+    waCloseModal(id);
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var mask = mkEl('div', '');
+    mask.id = id;
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;';
+    var card = mkEl('div', '');
+    card.style.cssText = 'border-radius:14px;padding:20px 22px;width:440px;max-width:92vw;max-height:84vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.25);' +
+      (dark ? 'background:#1f242b;color:#e8eaed;' : 'background:#fff;color:#111;');
+    var h = mkEl('div', '', titleText);
+    h.style.cssText = 'font-size:16px;font-weight:600;margin-bottom:6px;';
+    card.appendChild(h);
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+    mask.addEventListener('click', function (e) { if (e.target === mask) waCloseModal(id); });
+    return { mask: mask, card: card };
+  }
+  function waCloseModal(id) {
+    var m = document.getElementById(id);
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+  function waModalBtns(card, saveId, onSave) {
+    var row = mkEl('div', '');
+    row.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:16px;';
+    var no = mkEl('button', '', L('取消'));
+    no.setAttribute('data-yc', '1');
+    no.style.cssText = 'padding:6px 16px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;cursor:pointer;font-size:13px;';
+    no.addEventListener('click', function () { waCloseModal(card.parentNode.id); });
+    var ok = mkEl('button', '', L('保存'));
+    ok.id = saveId;
+    ok.setAttribute('data-yc', '1');
+    ok.style.cssText = 'padding:6px 18px;border-radius:8px;border:1px solid #25d366;background:#25d366;color:#fff;cursor:pointer;font-size:13px;';
+    ok.addEventListener('click', onSave);
+    row.appendChild(no);
+    row.appendChild(ok);
+    card.appendChild(row);
+  }
+  function waOptStyle(on) {
+    return 'padding:5px 14px;border-radius:999px;border:1px solid ' + (on ? '#25d366' : 'rgba(128,128,128,.4)') +
+      ';background:' + (on ? '#25d366' : 'transparent') + ';color:' + (on ? '#fff' : 'inherit') + ';cursor:pointer;font-size:13px;';
+  }
+  function openWaTypeModal() {
+    var accs = waAccounts('whatsapp').filter(function (a) { return a && a.id; });
+    var sh = waModalShell('yc-watype-modal', L('指定 WhatsApp 账号类型'));
+    var tip = mkEl('div', '', L('从「WhatsApp 商家版」入口新建的账号已自动是商家版；这里只处理 WhatsApp 入口下的账号。类型选错随时可改，改完对应流程会重新抓取。'));
+    tip.style.cssText = 'font-size:12px;opacity:.65;margin-bottom:6px;line-height:1.6;';
+    sh.card.appendChild(tip);
+    var sel = {};
+    accs.forEach(function (a) {
+      sel[a.id] = waTypeFor('whatsapp', a) || waPrefillType(a);
+      var row = mkEl('div', 'ycwat-row');
+      row.setAttribute('data-acct', a.id);
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid rgba(128,128,128,.18);';
+      var nm = mkEl('span', '', String(a.name || a.id));
+      nm.style.cssText = 'flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      row.appendChild(nm);
+      [['personal', L('个人版')], ['biz', L('商家版')]].forEach(function (pair) {
+        var opt = mkEl('button', 'ycwat-opt' + (sel[a.id] === pair[0] ? ' on' : ''), pair[1]);
+        opt.setAttribute('data-t', pair[0]);
+        opt.setAttribute('data-yc', '1');
+        opt.style.cssText = waOptStyle(sel[a.id] === pair[0]);
+        opt.addEventListener('click', function () {
+          sel[a.id] = pair[0];
+          var opts = row.querySelectorAll('.ycwat-opt');
+          for (var i = 0; i < opts.length; i++) {
+            var on = opts[i].getAttribute('data-t') === pair[0];
+            opts[i].classList.toggle('on', on);
+            opts[i].style.cssText = waOptStyle(on);
+          }
+        });
+        row.appendChild(opt);
+      });
+      sh.card.appendChild(row);
+    });
+    if (!accs.length) {
+      var none = mkEl('div', '', L('暂无平台'));
+      none.style.cssText = 'font-size:13px;opacity:.6;padding:8px 0;';
+      sh.card.appendChild(none);
+    }
+    waModalBtns(sh.card, 'yc-watype-save', function () {
+      var types = waTypes();
+      var arr = waAccounts('whatsapp');
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] && sel[arr[i].id]) { types[arr[i].id] = sel[arr[i].id]; arr[i].waType = sel[arr[i].id]; }
+      }
+      waSetJson(WA_TYPES_KEY, types);
+      try { localStorage.setItem('yichat_accounts_whatsapp', JSON.stringify(arr)); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('yichat-accounts-changed')); } catch (e) {}
+      dropAcctSnapshot();
+      waClearSyncSigs();
+      waCloseModal('yc-watype-modal');
+      toast(L('已保存'));
+    });
+  }
+  function openWaManualModal(plat, acctId) {
+    if (!acctId) return;
+    var acc = waFindAccount(plat, acctId) || {};
+    var cur = waManualStore()[acctId] || {};
+    var sh = waModalShell('yc-wamanual-modal', L('手填商家资料'));
+    var tip = mkEl('div', '', String(acc.name || acctId) + L('：商企名称和电话没有自动抓到，手填一次即可，之后不再自动抓取。'));
+    tip.style.cssText = 'font-size:12px;opacity:.65;margin-bottom:12px;line-height:1.6;';
+    sh.card.appendChild(tip);
+    function field(labelText, cls, val, ph) {
+      var lab = mkEl('div', '', labelText);
+      lab.style.cssText = 'font-size:13px;margin:10px 0 4px;';
+      sh.card.appendChild(lab);
+      var inp = mkEl('input', cls);
+      inp.value = val || '';
+      inp.setAttribute('placeholder', ph || '');
+      inp.style.cssText = 'width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;font-size:14px;';
+      sh.card.appendChild(inp);
+      return inp;
+    }
+    var nameInp = field(L('商企名称'), 'ycwam-name', cur.name || (acc.name && acc.name !== '业务信息' ? acc.name : ''), 'AXPM Services');
+    var phoneInp = field(L('电话号码'), 'ycwam-phone', cur.phone || acc.phone || '', '+852 6123 4567');
+    waModalBtns(sh.card, 'yc-wamanual-save', function () {
+      var name = String(nameInp.value || '').trim().slice(0, 64);
+      var phone = String(phoneInp.value || '').trim().slice(0, 20);
+      if (!name && !phone) { toast(L('请至少填一项'), true); return; }
+      var mp = waManualStore();
+      mp[acctId] = { name: name, phone: phone, ts: Date.now() };
+      waSetJson(WA_MANUAL_KEY, mp);
+      // 同步落账号记录：卡片即刻显示手填值；之后由 waEnforceManual 保优先级
+      var arr = waAccounts(plat);
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] && arr[i].id === acctId) {
+          if (name) arr[i].name = name;
+          if (phone) arr[i].phone = phone;
+        }
+      }
+      try { localStorage.setItem('yichat_accounts_' + plat, JSON.stringify(arr)); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('yichat-accounts-changed')); } catch (e) {}
+      var nd = waNeededStore();
+      if (nd[acctId]) { delete nd[acctId]; waSetJson(WA_NEEDED_KEY, nd); }
+      dropAcctSnapshot();
+      waClearSyncSigs();
+      waCloseModal('yc-wamanual-modal');
+      toast(L('已保存'));
+    });
+  }
+  // 存量号迁移提醒：每会话自动弹一次（默认值已预填，确认即可）；之后靠
+  // 工作台需处理区常驻入口，不再反复打扰
+  var waPromptDone = false;
+  function waMigrationWatch() {
+    waInitLegacy();
+    if (waPromptDone) return;
+    try { if (sessionStorage.getItem('yc-wa-type-prompted')) { waPromptDone = true; return; } } catch (e) {}
+    if (document.getElementById('yc-watype-modal')) { waPromptDone = true; return; }
+    if (!waUntypedLegacy().length) return;
+    waPromptDone = true;
+    try { sessionStorage.setItem('yc-wa-type-prompted', '1'); } catch (e) {}
+    openWaTypeModal();
   }
   // —— 5e) Key 加密状态（2026-11-21 3.6.11）：key-vault shim 在主世界留下
   // window.__ycVaultState，这里在 paintAlert 的节奏里读它并入异常条浮层。
@@ -2181,7 +2491,7 @@
 
     // 页脚
     var foot = mkEl('div', 'yc2-foot');
-    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.3'));
+    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.4'));
     wb.appendChild(foot);
 
     // 事件委托：卡片被反复重建也不会丢点击
@@ -2199,6 +2509,8 @@
       if (act === 'backup-confirm') { ycBackupApply(); return; }
       if (act === 'backup-cancel') { ycPendingBackup = null; ycBackupStatus(L('已取消恢复')); return; }
       if (act === 'need-translate') { clickQuick('translate'); return; }
+      if (act === 'need-wa-type') { openWaTypeModal(); return; }
+      if (act === 'need-wa-manual') { openWaManualModal(t.getAttribute('data-plat') || 'whatsapp', t.getAttribute('data-acct')); return; }
       if (act === 'open-session') { var rp0 = railPlatforms(); if (rp0.length) gotoPlatform(rp0[0].key); else toast(L('暂无平台'), true); return; }
       if (act === 'goal') { cycleGoal(); paintWorkbench(true); return; }
       if (act === 'tiles-edit') { wb.classList.toggle('yc3-editing'); renderTiles(wb); return; }
@@ -2414,6 +2726,21 @@
         }
       }
     } catch (e) {}
+    // 3.9.4：WhatsApp 存量号未指定类型（一项汇总）＋商家资料待手填（逐号一项）
+    try {
+      var un = waUntypedLegacy();
+      if (un.length) {
+        out.push({ k: 'watyped-' + un.length, t: L('WhatsApp 账号待指定类型') + '（' + un.length + '）', d: L('这些账号在指定类型前不会自动抓取资料，点右侧按钮一次性指定。'), btn: L('指定类型'), act: 'need-wa-type' });
+      }
+      var nd = waNeededStore(), mp = waManualStore();
+      for (var nk in nd) {
+        if (!Object.prototype.hasOwnProperty.call(nd, nk)) continue;
+        if (mp[nk]) continue;
+        var nplat = (nd[nk] && nd[nk].plat) || 'whatsapp';
+        var nacc = waFindAccount(nplat, nk);
+        out.push({ k: 'wamanual-' + nk, t: L('商家资料未自动抓到'), d: String((nacc && nacc.name) || nk) + L('：商企名称和电话没有自动抓到，手填一次即可，之后不再自动抓取。'), btn: L('手填资料'), act: 'need-wa-manual', acct: nk, plat: nplat });
+      }
+    } catch (e) {}
     return out;
   }
   function paintNeed(wb) {
@@ -2433,6 +2760,8 @@
       row.appendChild(tx);
       var btn = mkEl('button', 'yc3-need-btn', it.btn);
       btn.setAttribute('data-act', it.act);
+      if (it.acct) btn.setAttribute('data-acct', it.acct);
+      if (it.plat) btn.setAttribute('data-plat', it.plat);
       btn.setAttribute('data-yc', '1');
       row.appendChild(btn);
       wrap.appendChild(row);
@@ -2550,7 +2879,7 @@
     }
 
     // 平台状态（已验证＝翻译+资料抓取在真机验到底的平台，2026-11-23 3.8.9 明示）
-    var YC_VERIFIED_PLATS = { telegram: 1, whatsapp: 1 };
+    var YC_VERIFIED_PLATS = { telegram: 1, whatsapp: 1, whatsappbiz: 1 };
     var pbox = wb.querySelector('.yc3-plats');
     if (pbox) {
       var unByPlat = {};
@@ -3671,6 +4000,8 @@
     try { bindImgAll(); } catch (e) {}
     try { bindPopupAll(); } catch (e) {}
     try { bindHealthAll(); } catch (e) {}         // 健康自检：平台翻译静默失效上报
+    try { waMigrationWatch(); } catch (e) {}      // 3.9.4：WA 存量号类型迁移（一次性指定）
+    try { syncWaAll(); } catch (e) {}             // 3.9.4：WA 类型/手填值同步进 webview + 手填优先级回写
     try { bindTtsAll(); } catch (e) {}            // 图片消息：看图          // 语音气泡：转文字
     try { ensureToolDock(); } catch (e) {}        // 右栏底部 5 个速用键（逐栏）
     try { /* 右栏「翻译」角标已删除（2026-11-01） */ } catch (e) {}

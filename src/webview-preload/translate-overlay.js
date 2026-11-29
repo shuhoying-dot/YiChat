@@ -211,6 +211,8 @@
   function currentCfg() {
     try {
       var k = String(profilePlatformKey || '').toLowerCase();
+      // 3.9.4：whatsappbiz 与 whatsapp 共用同一套翻译选择器配置
+      if (k.indexOf('whatsapp') === 0) k = 'whatsapp';
       if (PLATFORM_CFGS[k]) return PLATFORM_CFGS[k];
     } catch (e) {}
     return null;
@@ -1329,7 +1331,7 @@
   // 识别不到就返回 null，画像面板显示空占位，绝不填别人的。
   function detectOpenChat() {
     return safe(function () {
-      if (profilePlatformKey === 'whatsapp') {
+      if (ycCaptureKey() === 'whatsapp') {
         // WhatsApp：打开的会话在 #main 顶部栏，联系人名在 header 的 span[title] 上
         var wmn = document.querySelector('#main');
         if (wmn) {
@@ -2417,6 +2419,27 @@
     },
     // 宿主翻译结果回填（requestTranslate 的应答）
     deliverTranslation: function (reqId, ok, text) { deliverTranslation(reqId, ok, text); return true; },
+    // 3.9.4：宿主下发账号类型（入口即类型 / 存量号迁移指定 / 改判）。
+    // 类型变更时清「已抓」标记并重置本会话抓取状态，让新类型流程重新
+    // 跑一轮（改判即重来）；同值重复下发是 no-op，不扰动已抓好的号。
+    setWaType: function (t) {
+      t = String(t || '');
+      if (t !== 'personal' && t !== 'biz') return '';
+      var prev = '';
+      try { prev = String(localStorage.getItem('yc-acct-type-v1') || ''); } catch (e) {}
+      ycWaTypeMem = t;
+      try { localStorage.setItem('yc-acct-type-v1', t); } catch (e) {}
+      if (prev !== t) {
+        try { localStorage.removeItem(ycSelfFlagKey()); } catch (e) {}
+        ycSelfDone = false;
+        ycSelfNamedSent = false;
+        ycSelfSentKey = '';
+        ycAutoTries = 0;
+        ycSelfDbg('wa-type:set-' + t);
+      }
+      return t;
+    },
+    getWaType: function () { return ycWaType(); },
   };
   // ================= 本人资料抓取（2026-11-23 3.8.3）=================
   // 宿主账号卡显示真实头像/昵称：从平台页读本人资料，经 scrm:profile 回宿主
@@ -2474,8 +2497,33 @@
   // （3.9.2 真机日志实据：商家 webview 步名历史仅 4 步、零 try/零 rail-click，
   // 自动流程根本没跑）。WA 换 v2 键 = 每号在新代码下重跑一轮自动抓取，
   // 正确 named 发送会经同一通道覆盖宿主里存的错名；TG 不受影响、仍用 v1。
+  // —— 3.9.4 类型绑定：账号类型由登录入口声明（平台列表里「WhatsApp」
+  // 与「WhatsApp 商家版」两个同级入口，入口即类型），宿主经
+  // overlayApi.setWaType 下发、落页内 localStorage 'yc-acct-type-v1'
+  // 持久化（随账号分区走）。抓取按类型二选一：personal 只跑个人版流程、
+  // biz 只跑商家版流程，两套流程互不再互相判别——3.9.1–3.9.3 五轮的
+  // 误抓与毒标记皆源于自动判别。未声明类型（存量号未迁移）时两套抓取
+  // 都不跑，只保留类型中立的头像回填，等用户在宿主里指定类型。
+  // 抓取口径键：商家版入口的页面 URL 仍是 web.whatsapp.com、宿主下发的
+  // platformKey 也可能是 whatsappbiz，读者表/自动表按 whatsapp 归一；
+  // 归一只回答「这是 WhatsApp」，类型由 ycWaType 单独决定。
+  function ycCaptureKey() {
+    var k = String(profilePlatformKey || '').toLowerCase();
+    return k.indexOf('whatsapp') === 0 ? 'whatsapp' : k;
+  }
+  var ycWaTypeMem = '';
+  function ycWaType() {
+    if (ycWaTypeMem) return ycWaTypeMem;
+    var t = '';
+    try { t = String(localStorage.getItem('yc-acct-type-v1') || ''); } catch (e) {}
+    if (t !== 'personal' && t !== 'biz') {
+      // 入口即类型的原生兜底：whatsappbiz 平台的号天然是商家版
+      t = String(profilePlatformKey || '').toLowerCase() === 'whatsappbiz' ? 'biz' : '';
+    }
+    return t;
+  }
   function ycSelfFlagKey() {
-    return String(profilePlatformKey || '').toLowerCase() === 'whatsapp' ? 'yc-self-captured-v2' : YC_SELF_FLAG_KEY;
+    return ycCaptureKey() === 'whatsapp' ? 'yc-self-captured-v2' : YC_SELF_FLAG_KEY;
   }
   function ycSelfHasFlag() {
     try { return !!localStorage.getItem(ycSelfFlagKey()); } catch (e) { return false; }
@@ -2558,10 +2606,12 @@
     return { name: name, phone: phone, avatarEl: img || null };
   }
 
-  // —— WhatsApp（3.9.1 双流程拆分）：个人版与商家版是两种页面、两套流程 ——
-  // 共用底盘只有四件：点头像开页（ycWaAuto)、隐形罩、重试循环、发送（ycSelfSend）。
-  // 识别 / 取字段 / 关页 / 步名两边完全独立（wa-personal:* 与 wa-biz:*），
-  // 一边改动不影响另一边。Telegram 流程不在本节、互不相干。
+  // —— WhatsApp（3.9.1 双流程拆分 → 3.9.4 类型绑定）：个人版与商家版是
+  // 两种页面、两套流程。3.9.4 起跑哪套由账号声明类型决定（入口即类型，
+  // 见 ycWaType），ycReadWhatsApp 按类型分流、两套识别互不调用；开页
+  // （ycWaAuto 点击/罩/关页清理）仍是共用底盘——罩与关页只是 UI 清理，
+  // 不产生抓取数据。识别 / 取字段 / 步名两边完全独立（wa-personal:* 与
+  // wa-biz:*）。Telegram 流程不在本节、互不相干。
   //
   // ============ 个人版流程：设置主页 / 资料抽屉 ============
   // 结构依据（真机快照 whatsapp-20261129-132636-2 / -132639，Windows 1529×968）：
@@ -2656,7 +2706,8 @@
   function ycWaPersonalDiag() {
     try {
       if (ycWaPersonalPanel()) return; // 此刻已能识别：迟到的渲染，不算失败
-      if (ycWaBizPanel()) return; // 商家整页：个人流程不适用，不写个人诊断
+      // 3.9.4：诊断只在 personal 类型下被调（定时器已按类型把门），不再
+      // 跨流程查商家面板来抑制——判别层停用后这边只管个人版自己的事。
       var all = document.querySelectorAll('div, section, span, img');
       var cands = [];
       for (var i = 0; i < all.length; i++) {
@@ -2916,35 +2967,119 @@
     if (chatsBtn) { ycRealClick(chatsBtn); ycSelfDbg('wa-biz:close-rail'); }
   }
 
-  function ycReadWhatsApp() {
-    var pf = ycWaPersonalPanel();
-    if (pf) { ycSelfDbg('wa-personal:panel'); return ycWaPersonalScan(pf.root, pf.photo, pf.mediaEl); }
-    var bf = ycWaBizPanel();
-    if (bf) {
-      ycSelfDbg('wa-biz:panel');
-      var bs = ycWaBizScan(bf.root, bf.photo);
-      // 3.9.3 必达日志：商家扫描每次留步 + 持久字段（只记名/电话长度、不记值）。
-      // 3.9.2 真机只见 panel 步、无后续，正是靠这条区分「扫描取空」与「没扫到」。
-      var bsDesc = 'wa-biz:scan n=' + (bs.name || '').length + ' p=' + (bs.phone || '').length;
-      ycSelfDbg(bsDesc);
-      ycSelfNote('lastBiz', bsDesc);
-      return bs;
-    }
+  // —— 3.9.4 手填兜底（商家版）：自动抓取读空时不再猜新判据——宿主在
+  // 界面给手填入口，用户填一次，值经宿主同步落页内 localStorage
+  // 'yc-manual-profile-v1'。overlay 读到手填值后只经既有 ycSelfSend
+  // 通道发出（卡片口径与自动抓取完全一致），并跳过字段扫描；手填值
+  // 优先于一切自动结果与历史误抓值。
+  function ycWaManualProfile() {
+    try {
+      var m = JSON.parse(localStorage.getItem('yc-manual-profile-v1') || 'null');
+      if (!m) return null;
+      var name = String(m.name || '').trim().slice(0, 64);
+      var phone = String(m.phone || '').replace(/[\s-]/g, '').slice(0, 20);
+      if (!name && !phone) return null;
+      return { name: name, phone: phone };
+    } catch (e) { return null; }
+  }
+  var ycBizNeedSent = false;
+  function ycBizManualNeeded() {
+    if (ycBizNeedSent) return;
+    ycBizNeedSent = true;
+    ycSelfDbg('wa-biz:manual-needed');
+    try { if (ipc && ipc.sendToHost) ipc.sendToHost('scrm:profile-manual-needed', { self: true, biz: true }); } catch (e) {}
+  }
+  // —— 3.9.4 真机结构记录器：商家页打开且扫描全空时，把字段区可见文字
+  // 叶的顺序清单写进持久注记 lastBizStruct（每会话一次，随 selfDbg 一起
+  // 进 overlay-diag 日志）。标签类 UI 文字原文记录；其余一切文字叶按
+  // 疑似值处理，只记长度与字符类构成（digits/cjk/latin 计数＋字号），
+  // 值原文绝不进日志。下一轮若还要修提取，凭这份真结构一次写死，
+  // 不再靠离线快照猜文字布局（快照根本不含文字，五轮盲改的根源）。
+  var YC_BIZ_STRUCT_LABELS = YC_BIZ_ALL_LABELS.concat(['业务信息', '个人主页', '编辑', '封面照片', '添加封面照片', '保存', '取消']);
+  var ycBizStructDone = false;
+  function ycBizStructRecord(root) {
+    if (ycBizStructDone) return;
+    ycBizStructDone = true;
+    try {
+      var leaves = root.querySelectorAll('span, div, h2');
+      var parts = [];
+      for (var i = 0; i < leaves.length && parts.length < 48; i++) {
+        var el = leaves[i];
+        if (el.children && el.children.length) continue;
+        var t = String(el.textContent || '').trim();
+        if (!t || t.length > 80) continue;
+        var r = el.getBoundingClientRect();
+        if (r.height === 0) continue;
+        if (YC_BIZ_STRUCT_LABELS.indexOf(t) >= 0) { parts.push('L:' + t); continue; }
+        var d = 0, c = 0, l = 0;
+        for (var j = 0; j < t.length; j++) {
+          var ch = t.charCodeAt(j);
+          if (ch >= 48 && ch <= 57) d++;
+          else if (ch >= 0x4e00 && ch <= 0x9fff) c++;
+          else if ((ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122)) l++;
+        }
+        var fs = 0;
+        try { fs = parseFloat(getComputedStyle(el).fontSize) || 0; } catch (e) {}
+        parts.push('v(len=' + t.length + ',fs=' + fs + ',d=' + d + ',cjk=' + c + ',lat=' + l + ')');
+      }
+      ycSelfNote('lastBizStruct', 'biz-struct: ' + parts.join(' | '));
+      ycSelfDbg('wa-biz:struct');
+    } catch (e) {}
+  }
+
+  function ycRailAvatarImg() {
     var rail = document.querySelector('header');
-    if (rail) {
-      var btns = rail.querySelectorAll('button');
-      for (var i = btns.length - 1; i >= 0; i--) {
-        var im = btns[i].querySelector('img');
-        if (im) return { name: '', phone: '', avatarEl: im };
+    if (!rail) return null;
+    var btns = rail.querySelectorAll('button');
+    for (var i = btns.length - 1; i >= 0; i--) {
+      var im = btns[i].querySelector('img');
+      if (im) return im;
+    }
+    return null;
+  }
+
+  function ycReadWhatsApp() {
+    // 3.9.4：按声明类型分流——personal 只调个人版识别、biz 只调商家版
+    // 识别，两套抓取流程互不调用（3.9.1 起的「先个人后商家」判别顺序停用）
+    var type = ycWaType();
+    if (type === 'personal') {
+      var pf = ycWaPersonalPanel();
+      if (pf) { ycSelfDbg('wa-personal:panel'); return ycWaPersonalScan(pf.root, pf.photo, pf.mediaEl); }
+    } else if (type === 'biz') {
+      var bf = ycWaBizPanel();
+      var manual = ycWaManualProfile();
+      if (manual) {
+        // 手填优先：跳过字段扫描，只借已开页面/左轨取头像
+        if (bf) ycSelfDbg('wa-biz:panel');
+        return { name: manual.name, phone: manual.phone, avatarEl: bf ? bf.photo : ycRailAvatarImg() };
+      }
+      if (bf) {
+        ycSelfDbg('wa-biz:panel');
+        var bs = ycWaBizScan(bf.root, bf.photo);
+        // 3.9.3 必达日志：商家扫描每次留步 + 持久字段（只记名/电话长度、不记值）。
+        // 3.9.2 真机只见 panel 步、无后续，正是靠这条区分「扫描取空」与「没扫到」。
+        var bsDesc = 'wa-biz:scan n=' + (bs.name || '').length + ' p=' + (bs.phone || '').length;
+        ycSelfDbg(bsDesc);
+        ycSelfNote('lastBiz', bsDesc);
+        if (!bs.name && !bs.phone) {
+          // 3.9.4：读空不再猜——记录真结构 + 通知宿主亮手填入口
+          ycBizStructRecord(bf.root);
+          ycBizManualNeeded();
+        }
+        return bs;
       }
     }
+    // 类型中立的头像回填（未指定类型时也只允许这一条）：左轨头像钮小图，
+    // 只回头像不回名字，写不坏任何卡片字段
+    var rim = ycRailAvatarImg();
+    if (rim) return { name: '', phone: '', avatarEl: rim };
     return null;
   }
 
   var YC_SELF_READERS = { telegram: ycReadTelegram, whatsapp: ycReadWhatsApp };
 
   function ycSelfRead() {
-    var reader = YC_SELF_READERS[String(profilePlatformKey || '').toLowerCase()];
+    var reader = YC_SELF_READERS[ycCaptureKey()];
     if (!reader) return;
     var got = reader();
     if (!got || (!got.name && !got.phone && !got.avatarEl)) return;
@@ -3144,7 +3279,7 @@
   // 新会话登录同步期间菜单钮还没渲染，旧版 3 次尝试全烧在 tg:no-burger 上、
   // 界面好了也不再试 → 必须「未就绪不计数、就绪跃迁时重置计数」。
   function ycSelfReady() {
-    var key = String(profilePlatformKey || '').toLowerCase();
+    var key = ycCaptureKey();
     try {
       if (key === 'telegram') return !!ycTgBurger();
       if (key === 'whatsapp') {
@@ -3180,13 +3315,18 @@
   setInterval(function () {
     try {
       if (ycSelfDone) return;
+      // 3.9.4：WhatsApp 未声明类型（存量号未迁移）时自动开页不跑——跑哪
+      // 套都可能是错的，等用户在宿主里指定类型（或从商家版入口新建号后
+      // 由宿主按入口下发）。被动头像回填不受此门影响（在 ycSelfTick 里）。
+      if (ycCaptureKey() === 'whatsapp' && !ycWaType()) return;
       // 3.9.3：耗尽诊断移到 busy/ready 两道门之前评估。3.9.2 真机实据
       // （overlay-diag-c26a92c0.log）：个人 webview 步名数组冻结在 14 步
       // ＝完整历史（未满 24 步上限，排除环形缓冲冲掉），止于 try#6 的
       // rail-click——耗尽后每一拍都在 busy 或 ready 门 return，旧位置
       // （ready 门之后）的 diag 分支永远走不到：诊断被故障模式本身挡死。
       // 本位置只受 ycSelfDone 与「本轮未写过」约束，与页面/忙锁状态无关。
-      if (ycAutoTries >= 6 && String(profilePlatformKey || '').toLowerCase() === 'whatsapp' && !ycWaPersonalDiagDone) {
+      // 3.9.4：诊断是个人版流程的一部分，只在 personal 类型下评估。
+      if (ycAutoTries >= 6 && ycCaptureKey() === 'whatsapp' && ycWaType() === 'personal' && !ycWaPersonalDiagDone) {
         ycWaPersonalDiagDone = true;
         try { ycWaPersonalDiag(); } catch (e) {}
       }
@@ -3197,7 +3337,7 @@
         if (!ycFlagNoted) { ycFlagNoted = true; ycSelfDbg('auto:off-flag'); ycSelfNote('lastAuto', 'auto:off-flag'); }
         return; // 本号已抓过：自动开页永久停用，只剩被动刷新
       }
-      var fn = YC_SELF_AUTO[String(profilePlatformKey || '').toLowerCase()];
+      var fn = YC_SELF_AUTO[ycCaptureKey()];
       if (!fn) return;
       var ready = ycSelfReady();
       if (ready && !ycAutoWasReady) { ycAutoTries = 0; ycWaPersonalDiagDone = false; ycSelfDbg('ready-reset'); }
