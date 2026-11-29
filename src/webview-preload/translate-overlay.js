@@ -2419,26 +2419,9 @@
     },
     // 宿主翻译结果回填（requestTranslate 的应答）
     deliverTranslation: function (reqId, ok, text) { deliverTranslation(reqId, ok, text); return true; },
-    // 3.9.4：宿主下发账号类型（入口即类型 / 存量号迁移指定 / 改判）。
-    // 类型变更时清「已抓」标记并重置本会话抓取状态，让新类型流程重新
-    // 跑一轮（改判即重来）；同值重复下发是 no-op，不扰动已抓好的号。
-    setWaType: function (t) {
-      t = String(t || '');
-      if (t !== 'personal' && t !== 'biz') return '';
-      var prev = '';
-      try { prev = String(localStorage.getItem('yc-acct-type-v1') || ''); } catch (e) {}
-      ycWaTypeMem = t;
-      try { localStorage.setItem('yc-acct-type-v1', t); } catch (e) {}
-      if (prev !== t) {
-        try { localStorage.removeItem(ycSelfFlagKey()); } catch (e) {}
-        ycSelfDone = false;
-        ycSelfNamedSent = false;
-        ycSelfSentKey = '';
-        ycAutoTries = 0;
-        ycSelfDbg('wa-type:set-' + t);
-      }
-      return t;
-    },
+    // 3.9.5：setWaType 已删除——账号类型只由平台键决定（见 ycWaType），
+    // 不再接受宿主人工下发或页内存储覆盖，杜绝第二事实源。改类型唯一
+    // 方式是换入口重新登录。getWaType 只读保留，供宿主诊断。
     getWaType: function () { return ycWaType(); },
   };
   // ================= 本人资料抓取（2026-11-23 3.8.3）=================
@@ -2497,13 +2480,17 @@
   // （3.9.2 真机日志实据：商家 webview 步名历史仅 4 步、零 try/零 rail-click，
   // 自动流程根本没跑）。WA 换 v2 键 = 每号在新代码下重跑一轮自动抓取，
   // 正确 named 发送会经同一通道覆盖宿主里存的错名；TG 不受影响、仍用 v1。
-  // —— 3.9.4 类型绑定：账号类型由登录入口声明（平台列表里「WhatsApp」
-  // 与「WhatsApp 商家版」两个同级入口，入口即类型），宿主经
-  // overlayApi.setWaType 下发、落页内 localStorage 'yc-acct-type-v1'
-  // 持久化（随账号分区走）。抓取按类型二选一：personal 只跑个人版流程、
-  // biz 只跑商家版流程，两套流程互不再互相判别——3.9.1–3.9.3 五轮的
-  // 误抓与毒标记皆源于自动判别。未声明类型（存量号未迁移）时两套抓取
-  // 都不跑，只保留类型中立的头像回填，等用户在宿主里指定类型。
+  // —— 类型绑定（3.9.4 入口即类型 → 3.9.5 平台键单一事实源）：平台列表
+  // 里「WhatsApp」与「WhatsApp 商家版」是两个同级入口，账号类型只由它
+  // 所属的平台键决定——whatsappbiz 恒商家版、whatsapp 恒个人版。抓取按
+  // 类型二选一：personal 只跑个人版流程、biz 只跑商家版流程，两套流程
+  // 互不再互相判别——3.9.1–3.9.3 五轮的误抓与毒标记皆源于自动判别。
+  // 3.9.5 起（用户 00:16 拍板）：3.9.4 的存量号一次性指定（宿主
+  // yc-wa-types-v1 + setWaType 下发 + 页内 yc-acct-type-v1）全部停用——
+  // 那是平台键之外的第二事实源，两边不一致时类型飘忽。改类型唯一方式
+  // 是换入口重新登录；老号在哪个平台列表下就按哪套跑，与 3.9.4 前的
+  // 归属一致（AXPM 当年在 WhatsApp 下误抓成「业务信息」，正源于无类型
+  // 的通用扫描，现由商家版入口 + 扁平读法收尾）。
   // 抓取口径键：商家版入口的页面 URL 仍是 web.whatsapp.com、宿主下发的
   // platformKey 也可能是 whatsappbiz，读者表/自动表按 whatsapp 归一；
   // 归一只回答「这是 WhatsApp」，类型由 ycWaType 单独决定。
@@ -2511,16 +2498,8 @@
     var k = String(profilePlatformKey || '').toLowerCase();
     return k.indexOf('whatsapp') === 0 ? 'whatsapp' : k;
   }
-  var ycWaTypeMem = '';
   function ycWaType() {
-    if (ycWaTypeMem) return ycWaTypeMem;
-    var t = '';
-    try { t = String(localStorage.getItem('yc-acct-type-v1') || ''); } catch (e) {}
-    if (t !== 'personal' && t !== 'biz') {
-      // 入口即类型的原生兜底：whatsappbiz 平台的号天然是商家版
-      t = String(profilePlatformKey || '').toLowerCase() === 'whatsappbiz' ? 'biz' : '';
-    }
-    return t;
+    return String(profilePlatformKey || '').toLowerCase() === 'whatsappbiz' ? 'biz' : 'personal';
   }
   function ycSelfFlagKey() {
     return ycCaptureKey() === 'whatsapp' ? 'yc-self-captured-v2' : YC_SELF_FLAG_KEY;
@@ -2606,8 +2585,8 @@
     return { name: name, phone: phone, avatarEl: img || null };
   }
 
-  // —— WhatsApp（3.9.1 双流程拆分 → 3.9.4 类型绑定）：个人版与商家版是
-  // 两种页面、两套流程。3.9.4 起跑哪套由账号声明类型决定（入口即类型，
+  // —— WhatsApp（3.9.1 双流程拆分 → 3.9.4 类型绑定 → 3.9.5 平台键定型）：
+  // 个人版与商家版是两种页面、两套流程。跑哪套由账号所属平台键决定（入口即类型，
   // 见 ycWaType），ycReadWhatsApp 按类型分流、两套识别互不调用；开页
   // （ycWaAuto 点击/罩/关页清理）仍是共用底盘——罩与关页只是 UI 清理，
   // 不产生抓取数据。识别 / 取字段 / 步名两边完全独立（wa-personal:* 与
@@ -2849,6 +2828,14 @@
   // 已实锤变成「业务信息」）。本版名字/电话一律锚定字段标签（商企名称 /
   // 电话号码）→ 同组、且位于标签之后的值叶子；兜底扫描排除 role=heading、
   // 按钮内文本与一切已知字段标签。
+  // 3.9.5 定案（3.9.4 真机日志 lastBizStruct 全文）：真机字段行层层套娃，
+  // 标签向上 4 层祖先内根本没有值——容器锚定法恒读空（scan 60 次
+  // n=0 p=0）；而记录器的扁平叶序里「商企名称→v(len=13)」「电话号码→
+  // v(len=17,d=11)」赫然在列：值就在标签的紧随叶，只是分属不同容器。
+  // 且电话叶带 U+200E 等方向标记（len 比明文多 3 个不可见字符），旧
+  // ^\+ 形状正则恒被挡。本版扫描改以扁平读法为第一位（与记录器共用
+  // 同一条叶遍历，见 ycBizLeafList），锚定法退为第二位兜底，原通用
+  // 兜底扫描仍为第三位（无标签直显名字的老布局靠它）；不新增第四种。
   function ycWaBizMedia(el) {
     if (el.tagName === 'IMG') return true;
     if (el.querySelector('img, canvas')) return true;
@@ -2899,6 +2886,60 @@
   var YC_BIZ_ALL_LABELS = YC_BIZ_NAME_LABELS.concat(YC_BIZ_PHONE_LABELS,
     ['描述', '地址', '电子邮件', '电子邮箱', '邮箱', '网站', '类别', '营业时间',
      'Description', 'Address', 'Email', 'Website', 'Category', 'Descrição', 'Endereço', 'Site']);
+  // —— 商家字段区文字叶的唯一遍历口径（3.9.5）：记录器（ycBizStructRecord）
+  // 与扫描（ycWaBizScanFlat）共用这一条代码路径——记录器看得见的叶，
+  // 扫描必须读得到。3.9.4 的教训正是两边各写一套相似遍历：记录器用
+  // 扁平文档序看得见值，扫描用容器锚定够不着，定案数据摆在眼前还漏抓。
+  // 叶定义：span/div/h2 中无子元素者，文本去空非空且 ≤80 字，可见（高>0），
+  // 按文档顺序排列。
+  function ycBizLeafList(root) {
+    var out = [];
+    var leaves = root.querySelectorAll('span, div, h2');
+    for (var i = 0; i < leaves.length; i++) {
+      var el = leaves[i];
+      if (el.children && el.children.length) continue;
+      var t = String(el.textContent || '').trim();
+      if (!t || t.length > 80) continue;
+      var r = el.getBoundingClientRect();
+      if (r.height === 0) continue;
+      out.push({ el: el, text: t });
+    }
+    return out;
+  }
+  // 剥离方向标记等不可见格式字符（U+200E/U+200F/U+202A–U+202E/U+FEFF）。
+  function ycBizCleanPhoneText(t) {
+    return String(t || '').replace(/[\u200E\u200F\u202A-\u202E\uFEFF]/g, '');
+  }
+  // 电话形状：剥格式字符与电话标点（空格/连字符/+/括号/点）后须为 ≥7 位纯
+  // 数字。日期类 UI 叶（如「资料更新于 2026-11-29」）剥后仍含汉字，天然
+  // 被拒——形状校验只认字符构成，不猜位置。
+  function ycBizPhoneShapeOk(t) {
+    var s = ycBizCleanPhoneText(t).replace(/[\s\-+().]/g, '');
+    return s.length >= 7 && /^\d+$/.test(s);
+  }
+  function ycBizPhoneNormalize(t) {
+    return ycBizCleanPhoneText(t).replace(/[\s-]/g, '');
+  }
+  // 扁平读法（3.9.5 第一位）：在共享叶序里找到字段标签叶，值就是它的
+  // 紧随叶——名字须非标签叶且长度 ≥2；电话须过形状校验。紧随叶不合
+  // 条件即判该字段为空（不向后多跳：真机叶序里值恒在紧随位，向后跳
+  // 只会把别字段的值/日期类 UI 叶误认成自己的）。
+  function ycWaBizScanFlat(root) {
+    var leaves = ycBizLeafList(root);
+    var name = '', phone = '';
+    for (var i = 0; i < leaves.length; i++) {
+      var t = leaves[i].text;
+      var nx = leaves[i + 1];
+      if (!name && YC_BIZ_NAME_LABELS.indexOf(t) >= 0) {
+        if (nx && YC_BIZ_STRUCT_LABELS.indexOf(nx.text) < 0 && nx.text.length >= 2) name = nx.text;
+      }
+      if (!phone && YC_BIZ_PHONE_LABELS.indexOf(t) >= 0) {
+        if (nx && ycBizPhoneShapeOk(nx.text)) phone = ycBizPhoneNormalize(nx.text);
+      }
+      if (name && phone) break;
+    }
+    return { name: name, phone: phone };
+  }
   // 按字段标签取值：找到标签叶子后，在其字段块内取「位于标签之后」的
   // 第一个非标签文本叶子（值与标签同组上下叠，块取能同时容纳两者的最小祖先）。
   function ycWaBizFieldValue(root, labels, shapeRe) {
@@ -2929,9 +2970,21 @@
     return '';
   }
   function ycWaBizScan(root, photo) {
-    var name = ycWaBizFieldValue(root, YC_BIZ_NAME_LABELS, null);
-    var phone = ycWaBizFieldValue(root, YC_BIZ_PHONE_LABELS, /^\+[\d\s-]{5,}$/);
-    if (phone) phone = phone.replace(/[\s-]/g, '');
+    // 3.9.5 读取顺序：① 扁平读法（记录器同款叶遍历、标签→紧随叶，真机
+    // 定案口径）；② 容器锚定法（3.9.1，值与标签同组的布局靠它）；
+    // ③ 原通用兜底扫描（名字无标签直显的老布局靠它）。后位只补前位
+    // 读空的字段，不覆盖已读到的值；不新增第四种猜测法。
+    var flat = ycWaBizScanFlat(root);
+    var name = flat.name, phone = flat.phone;
+    var method = name ? 'flat' : '';
+    if (!name) {
+      name = ycWaBizFieldValue(root, YC_BIZ_NAME_LABELS, null);
+      if (name) method = 'anchor';
+    }
+    if (!phone) {
+      var ap = ycWaBizFieldValue(root, YC_BIZ_PHONE_LABELS, /^\+[\d\s-]{5,}$/);
+      if (ap) { phone = ap.replace(/[\s-]/g, ''); if (!method) method = 'anchor'; }
+    }
     var pr = photo.getBoundingClientRect();
     var leaves = root.querySelectorAll('span, div, h2');
     for (var j = 0; j < leaves.length; j++) {
@@ -2954,7 +3007,8 @@
       }
       if (name && phone) break;
     }
-    return { name: name, phone: phone, avatarEl: photo };
+    if (!method && (name || phone)) method = 'sweep';
+    return { name: name, phone: phone, avatarEl: photo, method: method };
   }
   // 商家版关页：点整页壳内页眉的第一个钮（返回钮）；找不到就点左轨
   // 第一个钮（会话）回列表。
@@ -3001,15 +3055,12 @@
     if (ycBizStructDone) return;
     ycBizStructDone = true;
     try {
-      var leaves = root.querySelectorAll('span, div, h2');
+      // 3.9.5：与扫描共用 ycBizLeafList 同一条叶遍历（见其注释），
+      // 记录到的叶序与扫描读取的叶序严格一致。
+      var leaves = ycBizLeafList(root);
       var parts = [];
       for (var i = 0; i < leaves.length && parts.length < 48; i++) {
-        var el = leaves[i];
-        if (el.children && el.children.length) continue;
-        var t = String(el.textContent || '').trim();
-        if (!t || t.length > 80) continue;
-        var r = el.getBoundingClientRect();
-        if (r.height === 0) continue;
+        var t = leaves[i].text;
         if (YC_BIZ_STRUCT_LABELS.indexOf(t) >= 0) { parts.push('L:' + t); continue; }
         var d = 0, c = 0, l = 0;
         for (var j = 0; j < t.length; j++) {
@@ -3039,7 +3090,7 @@
   }
 
   function ycReadWhatsApp() {
-    // 3.9.4：按声明类型分流——personal 只调个人版识别、biz 只调商家版
+    // 3.9.4/3.9.5：按平台键类型分流——personal 只调个人版识别、biz 只调商家版
     // 识别，两套抓取流程互不调用（3.9.1 起的「先个人后商家」判别顺序停用）
     var type = ycWaType();
     if (type === 'personal') {
@@ -3058,7 +3109,8 @@
         var bs = ycWaBizScan(bf.root, bf.photo);
         // 3.9.3 必达日志：商家扫描每次留步 + 持久字段（只记名/电话长度、不记值）。
         // 3.9.2 真机只见 panel 步、无后续，正是靠这条区分「扫描取空」与「没扫到」。
-        var bsDesc = 'wa-biz:scan n=' + (bs.name || '').length + ' p=' + (bs.phone || '').length;
+        // 3.9.5：步名带命中方法（flat/anchor/sweep），一眼区分哪条读法生效。
+        var bsDesc = 'wa-biz:scan ' + (bs.method ? bs.method + ' ' : '') + 'n=' + (bs.name || '').length + ' p=' + (bs.phone || '').length;
         ycSelfDbg(bsDesc);
         ycSelfNote('lastBiz', bsDesc);
         if (!bs.name && !bs.phone) {
@@ -3315,10 +3367,8 @@
   setInterval(function () {
     try {
       if (ycSelfDone) return;
-      // 3.9.4：WhatsApp 未声明类型（存量号未迁移）时自动开页不跑——跑哪
-      // 套都可能是错的，等用户在宿主里指定类型（或从商家版入口新建号后
-      // 由宿主按入口下发）。被动头像回填不受此门影响（在 ycSelfTick 里）。
-      if (ycCaptureKey() === 'whatsapp' && !ycWaType()) return;
+      // 3.9.5：原「未声明类型不跑自动开页」的门已删——类型由平台键恒定
+      // 可判（whatsapp=personal / whatsappbiz=biz），不存在未定型状态。
       // 3.9.3：耗尽诊断移到 busy/ready 两道门之前评估。3.9.2 真机实据
       // （overlay-diag-c26a92c0.log）：个人 webview 步名数组冻结在 14 步
       // ＝完整历史（未满 24 步上限，排除环形缓冲冲掉），止于 try#6 的

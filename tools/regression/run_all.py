@@ -65,21 +65,23 @@ window.require = function (name) {
 """
 
 
-def type_seed(t):
-    # 3.9.4 类型绑定：夹具页以 localStorage 种子声明账号类型（宿主 tweak 在
-    # 真机上按平台入口/迁移指定写入同一键，overlay 每拍读它决定跑哪套流程）
-    return "try { localStorage.setItem('yc-acct-type-v1', '%s'); } catch (e) {}" % t
+def set_plat(pg, plat):
+    # 3.9.5 平台键定型：夹具以宿主同款通道（setTransConfig 的 platformKey，
+    # bundle 对每个账号 webview 正是这样下发）声明页面所属平台。overlay
+    # 由此定型——whatsapp→personal、whatsappbiz→biz——无第二事实源
+    # （3.9.4 的页内 localStorage 类型种子已随定型机器一并删除）。
+    if plat:
+        pg.evaluate("(p) => { if (window.__scrmTransOverlay) window.__scrmTransOverlay.setTransConfig({ platformKey: p }); }", plat)
 
 
 def suite_overlay(b):
-    def scenario(url, wait_s, end_check=None, viewport=None, seed=None):
+    def scenario(url, wait_s, end_check=None, viewport=None, plat=None):
         pg = b.new_page(viewport=viewport or {'width': 1242, 'height': 864})
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:120]))
         pg.add_init_script(INIT)
-        for s in (seed or []):
-            pg.add_init_script(s)
         pg.goto(url)
+        set_plat(pg, plat)
         deadline = time.time() + wait_s
         sent = []
         while time.time() < deadline:
@@ -103,41 +105,41 @@ def suite_overlay(b):
     sent, _, errs = scenario(base + '/telegram/?late=1', 45,
                              "() => document.getElementById('settings').style.display === 'none' && document.getElementById('menu').style.display === 'none'")
     report('A2 TG 自动抓取（侧栏延迟 35s 就绪门）', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
-    sent, _, errs = scenario(base + '/whatsapp/?open=1', 14, seed=[type_seed('personal')])
+    sent, _, errs = scenario(base + '/whatsapp/?open=1', 14, plat='whatsapp')
     report('A3 WA 被动抓取', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
     sent, _, errs = scenario(base + '/whatsapp/', 45,
                              "() => document.getElementById('wa-panel').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             seed=[type_seed('personal')])
+                             plat='whatsapp')
     report('A4 WA 自动抓取', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
     # A8/A9 商家版整页（仿真 whatsapp-20261127-232552 真机布局：列表列 420 常驻、
     # 整页壳 left=420；旧判据在此布局下误杀，2026-11-27 Mac 实测识别一次未触发）
     # 注意：自动场景的 end_check 必须同时验「已抓到带名字资料」，只验「面板已关」
     # 会在开局（面板本来就是关的）被 avatar-only 发送提前触发收工，自动流程
     # （9 秒才第一次尝试）还没跑就判失败——A9 曾因此假失败、A4 曾因此假通过。
-    sent, _, errs = scenario(base + '/whatsapp-biz/?open=1', 14, seed=[type_seed('biz')])
+    sent, _, errs = scenario(base + '/whatsapp-biz/?open=1', 14, plat='whatsappbiz')
     report('A8 WA 商家整页被动抓取', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
     sent, _, errs = scenario(base + '/whatsapp-biz/', 45,
                              "() => document.getElementById('wa-biz').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             seed=[type_seed('biz')])
+                             plat='whatsappbiz')
     report('A9 WA 商家整页自动抓取', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
 
     # A10–A12 Windows 宽窗（1529×968）真机布局（快照 whatsapp-20261129-124526 / -2）：
     # 商家整页内容列被拉宽到 1000（旧判据 560–840 摸不到）；个人号打开的是设置主页
     # （页眉只有账号名、无返回钮，照片下方是带图标的菜单行，页内无电话）。
     VP_WIN = {'width': 1529, 'height': 968}
-    sent, _, errs = scenario(base + '/whatsapp-win-biz/?open=1', 14, viewport=VP_WIN, seed=[type_seed('biz')])
+    sent, _, errs = scenario(base + '/whatsapp-win-biz/?open=1', 14, viewport=VP_WIN, plat='whatsappbiz')
     ok10 = any(x.get('payload', {}).get('name') == 'AXPM Services' and x.get('payload', {}).get('phone') for x in sent)
     report('A10 WA 商家整页被动抓取（Windows 宽窗）', ok10 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
     sent, _, errs = scenario(base + '/whatsapp-win-biz/', 45,
                              "() => document.getElementById('wa-biz').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             viewport=VP_WIN, seed=[type_seed('biz')])
+                             viewport=VP_WIN, plat='whatsappbiz')
     ok11 = any(x.get('payload', {}).get('name') == 'AXPM Services' and x.get('payload', {}).get('phone') for x in sent)
     report('A11 WA 商家整页自动抓取（Windows 宽窗）', ok11 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
     sent, _, errs = scenario(base + '/whatsapp-win-settings/', 45,
                              "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             viewport=VP_WIN, seed=[type_seed('personal')])
+                             viewport=VP_WIN, plat='whatsapp')
     ok12 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
     report('A12 WA 设置主页自动抓取（Windows）', ok12 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
@@ -150,7 +152,7 @@ def suite_overlay(b):
     # wa:cloaked 一次未现。A12 的浅链 + 裸 url( 背景测不出这一类。
     sent, _, errs = scenario(base + '/whatsapp-win-settings-real/', 45,
                              "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             viewport=VP_WIN, seed=[type_seed('personal')])
+                             viewport=VP_WIN, plat='whatsapp')
     ok13 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
     report('A13 WA 设置主页自动抓取（Windows 真机链·分层背景头像）', ok13 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
@@ -213,8 +215,8 @@ def suite_overlay(b):
     errs7 = []
     pg.on('pageerror', lambda e: errs7.append(str(e)[:120]))
     pg.add_init_script(INIT)
-    pg.add_init_script(type_seed('personal'))
     pg.goto(base + '/whatsapp/')
+    set_plat(pg, 'whatsapp')
     viol7, seen7, sent7 = 0, 0, 0
     deadline = time.time() + 40
     while time.time() < deadline:
@@ -244,7 +246,7 @@ def suite_overlay(b):
     VP_NARROW = {'width': 657, 'height': 779}
     sent, _, errs = scenario(base + '/whatsapp-win-narrow/', 45,
                              "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             viewport=VP_NARROW, seed=[type_seed('personal')])
+                             viewport=VP_NARROW, plat='whatsapp')
     ok14 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
     report('A14 WA 设置主页自动抓取（窄窗 657·根部门）', ok14 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
@@ -252,7 +254,7 @@ def suite_overlay(b):
     # A15 伪元素头像（1529）：照片自身 bg=none、无后代，图在 ::before 背景里
     sent, _, errs = scenario(base + '/whatsapp-win-settings-pseudo/', 45,
                              "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
-                             viewport=VP_WIN, seed=[type_seed('personal')])
+                             viewport=VP_WIN, plat='whatsapp')
     ok15 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
     report('A15 WA 设置主页自动抓取（伪元素头像·媒体门）', ok15 and not errs,
            f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
@@ -262,8 +264,8 @@ def suite_overlay(b):
     errs16 = []
     pg.on('pageerror', lambda e: errs16.append(str(e)[:120]))
     pg.add_init_script(INIT)
-    pg.add_init_script(type_seed('personal'))
     pg.goto(base + '/whatsapp-diag-freeze/')
+    set_plat(pg, 'whatsapp')
     diag16 = ''
     deadline = time.time() + 115
     while time.time() < deadline:
@@ -284,8 +286,8 @@ def suite_overlay(b):
     pg.on('pageerror', lambda e: errs17.append(str(e)[:120]))
     pg.add_init_script(INIT)
     pg.add_init_script("try { localStorage.setItem('yc-self-captured-v1', '1'); } catch (e) {}")
-    pg.add_init_script(type_seed('biz'))
     pg.goto(base + '/whatsapp-win-biz/')
+    set_plat(pg, 'whatsappbiz')
     ok17, flag17, steps17 = False, None, []
     deadline = time.time() + 55
     while time.time() < deadline:
@@ -311,7 +313,6 @@ def suite_overlay(b):
     errs18 = []
     pg.on('pageerror', lambda e: errs18.append(str(e)[:120]))
     pg.add_init_script(INIT)
-    pg.add_init_script(type_seed('personal'))
     req18 = {'n': 0}
 
     def hang18(route):
@@ -323,6 +324,7 @@ def suite_overlay(b):
 
     pg.route('**/hang.png', hang18)
     pg.goto(base + '/whatsapp-hang/', wait_until='domcontentloaded')  # 挂起的 img 会堵 load 事件，只能等 DOM 就绪
+    set_plat(pg, 'whatsapp')
     steps18 = []
     deadline = time.time() + 115
     while time.time() < deadline:
@@ -337,20 +339,23 @@ def suite_overlay(b):
 
 
 def suite_overlay_new(b):
-    # —— 3.9.4 新增六场景：类型绑定（入口即类型）＋手填兜底＋结构记录器 ——
-    # 先复现后修复：对 3.9.3 代码，A21/A22 会误抓、A23 改判不生效、A24 无
-    # manual-needed/记录器/手填发送，必须全数失败；A19/A20 为步名纯度守卫。
+    # —— 3.9.4 新增、3.9.5 改写的场景组：平台键定型＋手填兜底＋结构记录器
+    # ＋商家扁平读法 ——
+    # 3.9.4 时 A21/A22 验「未指定/选错类型不跑抓取」、A23 验改判；3.9.5
+    # 平台键成为唯一事实源后：A21 改验「页内残留旧类型存储不能改判」、
+    # A22 改称平台错位、A23 改验「setWaType 已不存在、残留存储改不动
+    # 平台键定型」。A25 为 3.9.5 定案场景（扁平读法整链），对 3.9.4 代码
+    # 已由独立探针复现 scan n=0 p=0（夹具 whatsappbiz-win-flat）。
     base = f'http://127.0.0.1:{PORT_FIX}'
     VP_WIN = {'width': 1529, 'height': 968}
 
-    def probe(url, wait_s, seed=None, end_check=None, viewport=None):
+    def probe(url, wait_s, plat=None, end_check=None, viewport=None):
         pg = b.new_page(viewport=viewport or {'width': 1242, 'height': 864})
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:120]))
         pg.add_init_script(INIT)
-        for s in (seed or []):
-            pg.add_init_script(s)
         pg.goto(url)
+        set_plat(pg, plat)
         deadline = time.time() + wait_s
         while time.time() < deadline:
             pg.wait_for_timeout(700)
@@ -370,53 +375,71 @@ def suite_overlay_new(b):
         return any(str(s).startswith(prefix) for s in snap['steps'])
 
     # A19 个人模板号：只跑 personal 流程（对方步名零出现）
-    snap, errs = probe(base + '/whatsapp-win-settings/', 45, seed=[type_seed('personal')],
+    snap, errs = probe(base + '/whatsapp-win-settings/', 45, plat='whatsapp',
                        end_check="() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
                        viewport=VP_WIN)
     ok19 = any(x['payload'].get('name') == 'Ching' for x in named_of(snap)) \
         and has_step(snap, 'wa-personal:') and not has_step(snap, 'wa-biz')
-    report('A19 类型绑定·个人模板只跑 personal 流程', ok19 and not errs,
+    report('A19 平台定型·whatsapp 平台只跑 personal 流程', ok19 and not errs,
            f"steps={snap['steps'][:10]} errs={errs[:2]}")
 
     # A20 商家模板号：只跑 biz 流程（对方步名零出现）
-    snap, errs = probe(base + '/whatsapp-win-biz/', 45, seed=[type_seed('biz')],
+    snap, errs = probe(base + '/whatsapp-win-biz/', 45, plat='whatsappbiz',
                        end_check="() => document.getElementById('wa-biz').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
                        viewport=VP_WIN)
     ok20 = any(x['payload'].get('name') == 'AXPM Services' for x in named_of(snap)) \
         and has_step(snap, 'wa-biz:') and not has_step(snap, 'wa-personal')
-    report('A20 类型绑定·商家模板只跑 biz 流程', ok20 and not errs,
+    report('A20 平台定型·whatsappbiz 平台只跑 biz 流程', ok20 and not errs,
            f"steps={snap['steps'][:10]} errs={errs[:2]}")
 
-    # A21 未指定类型（存量未迁移）：两套流程都不跑、零 named 发送（仅允许 avatar-only）
-    snap, errs = probe(base + '/whatsapp-win-biz/?open=1', 16, viewport=VP_WIN)
-    ok21 = not named_of(snap) and not has_step(snap, 'wa-biz') and not has_step(snap, 'wa-personal')
-    report('A21 未指定类型不跑任何抓取流程', ok21 and not errs,
-           f"named={len(named_of(snap))} steps={snap['steps'][:10]} errs={errs[:2]}")
+    # A21 平台键唯一事实源（页内残留存储）：3.9.4 时代页内 localStorage
+    # 'yc-acct-type-v1' 是定型通道之一；3.9.5 已停用——预置它为 'biz'
+    # 也不能把 whatsapp 平台的号改判成商家版：商家页上仍只按 personal
+    # 尝试（干净失败）、getWaType 恒 'personal'、零 named、零 wa-biz 步
+    pg = b.new_page(viewport=VP_WIN)
+    errs21 = []
+    pg.on('pageerror', lambda e: errs21.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.add_init_script("try { localStorage.setItem('yc-acct-type-v1', 'biz'); } catch (e) {}")
+    pg.goto(base + '/whatsapp-win-biz/?open=1')
+    set_plat(pg, 'whatsapp')
+    pg.wait_for_timeout(16000)
+    snap21 = pg.evaluate("""() => ({
+      sent: window.__sent || [],
+      steps: (window.__ycSelfDbg ? window.__ycSelfDbg.steps : []),
+      wt: (window.__scrmTransOverlay && window.__scrmTransOverlay.getWaType) ? window.__scrmTransOverlay.getWaType() : '?' })""")
+    pg.close()
+    named21 = [x for x in snap21['sent'] if x.get('ch') == 'scrm:profile' and x.get('payload', {}).get('name')]
+    ok21 = not named21 and snap21['wt'] == 'personal' \
+        and not any(str(x).startswith('wa-biz') for x in snap21['steps'])
+    report('A21 平台键唯一事实源（页内残留类型存储不能改判）', ok21 and not errs21,
+           f"wt={snap21['wt']} named={len(named21)} steps={snap21['steps'][:10]} errs={errs21[:2]}")
 
-    # A22a 选错类型（商家页×个人模板）：干净失败——不误抓、不跑对方流程
-    snap, errs = probe(base + '/whatsapp-win-biz/?open=1', 16, seed=[type_seed('personal')], viewport=VP_WIN)
+    # A22a 平台错位（商家页×whatsapp 平台）：干净失败——不误抓、不跑对方流程
+    snap, errs = probe(base + '/whatsapp-win-biz/?open=1', 16, plat='whatsapp', viewport=VP_WIN)
     ok22a = not named_of(snap) and not has_step(snap, 'wa-biz')
-    report('A22a 选错类型干净失败（商家页×个人模板）', ok22a and not errs,
+    report('A22a 平台错位干净失败（商家页×whatsapp 平台）', ok22a and not errs,
            f"named={[x['payload'].get('name') for x in named_of(snap)]} steps={snap['steps'][:10]} errs={errs[:2]}")
 
-    # A22b 选错类型（个人页×商家模板）：干净失败——不误抓、不跑对方流程
-    snap, errs = probe(base + '/whatsapp-win-settings/?open=1', 16, seed=[type_seed('biz')], viewport=VP_WIN)
+    # A22b 平台错位（个人页×whatsappbiz 平台）：干净失败——不误抓、不跑对方流程
+    snap, errs = probe(base + '/whatsapp-win-settings/?open=1', 16, plat='whatsappbiz', viewport=VP_WIN)
     ok22b = not named_of(snap) and not has_step(snap, 'wa-personal')
-    report('A22b 选错类型干净失败（个人页×商家模板）', ok22b and not errs,
+    report('A22b 平台错位干净失败（个人页×whatsappbiz 平台）', ok22b and not errs,
            f"named={[x['payload'].get('name') for x in named_of(snap)]} steps={snap['steps'][:10]} errs={errs[:2]}")
 
-    # A23 类型改判：先以 personal 绑商家页（必须零抓取），改判 biz 后按新类型跑通
+    # A23 平台键唯一事实源（下发面）：setWaType 接口已删除、页内残留
+    # 'yc-acct-type-v1'='personal' 也改不动 whatsappbiz 的定型——
+    # getWaType 恒 'biz'，商家页仍按 biz 全链跑通（抓名+关页）
     pg = b.new_page(viewport=VP_WIN)
     errs23 = []
     pg.on('pageerror', lambda e: errs23.append(str(e)[:120]))
     pg.add_init_script(INIT)
-    pg.add_init_script(type_seed('personal'))
+    pg.add_init_script("try { localStorage.setItem('yc-acct-type-v1', 'personal'); } catch (e) {}")
     pg.goto(base + '/whatsapp-win-biz/')
-    pg.wait_for_timeout(25000)
-    pre23 = pg.evaluate("() => (window.__sent || []).filter(x => x.ch === 'scrm:profile' && x.payload && x.payload.name).length")
-    api_ok = pg.evaluate("() => !!(window.__scrmTransOverlay && window.__scrmTransOverlay.setWaType)")
-    if api_ok:
-        pg.evaluate("() => window.__scrmTransOverlay.setWaType('biz')")
+    set_plat(pg, 'whatsappbiz')
+    api23 = pg.evaluate("""() => ({
+      hasSet: !!(window.__scrmTransOverlay && window.__scrmTransOverlay.setWaType),
+      wt: (window.__scrmTransOverlay && window.__scrmTransOverlay.getWaType) ? window.__scrmTransOverlay.getWaType() : '?' })""")
     post23 = False
     deadline = time.time() + 50
     while time.time() < deadline:
@@ -426,8 +449,9 @@ def suite_overlay_new(b):
         if post23:
             break
     pg.close()
-    report('A23 类型改判后按新类型跑', pre23 == 0 and api_ok and post23 and not errs23,
-           f'pre_named={pre23} api={api_ok} post={post23} errs={errs23[:2]}')
+    ok23 = (not api23['hasSet']) and api23['wt'] == 'biz' and post23
+    report('A23 平台键唯一事实源（setWaType 已删、残留存储改不动定型）', ok23 and not errs23,
+           f"hasSet={api23['hasSet']} wt={api23['wt']} post={post23} errs={errs23[:2]}")
 
     # A24 手填兜底链：扫描全空 → manual-needed 信号 + 结构记录（标签原文/值掩码）
     #     → 手填值落页存储后经既有通道发出（名字/电话与手填一致）
@@ -435,8 +459,8 @@ def suite_overlay_new(b):
     errs24 = []
     pg.on('pageerror', lambda e: errs24.append(str(e)[:120]))
     pg.add_init_script(INIT)
-    pg.add_init_script(type_seed('biz'))
     pg.goto(base + '/whatsapp-win-biz-empty/?open=1')
+    set_plat(pg, 'whatsappbiz')
     sig24, struct24 = False, ''
     deadline = time.time() + 20
     while time.time() < deadline:
@@ -463,64 +487,79 @@ def suite_overlay_new(b):
     report('A24 手填兜底链（读空→信号+记录器→手填发送）', ok24 and not errs24,
            f'need={sig24} struct={struct24[:150]} manual={man24} errs={errs24[:2]}')
 
+    # A25 商家扁平读法整链（3.9.5 定案场景，夹具 whatsappbiz-win-flat 按
+    # 真机 lastBizStruct 叶序搭建）：标签与值分属深层不同容器、仅文档
+    # 顺序相邻，电话在序列尾部且值叶带 U+200E 方向标记。旧容器锚定法
+    # 在此夹具复现 wa-biz:scan n=0 p=0（独立探针已验）；新法必须整链
+    # 成立：scan 步带 flat 标记 → named 发送（名/电话与夹具一致）→ 整页自关
+    pg = b.new_page(viewport=VP_WIN)
+    errs25 = []
+    pg.on('pageerror', lambda e: errs25.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.goto(base + '/whatsappbiz-win-flat/')
+    set_plat(pg, 'whatsappbiz')
+    ok25, pay25, steps25 = False, None, []
+    deadline = time.time() + 55
+    while time.time() < deadline:
+        pg.wait_for_timeout(800)
+        st25 = pg.evaluate("""() => {
+          var s = (window.__sent || []).filter(x => x.ch === 'scrm:profile' && x.payload && x.payload.name === 'AXPM Services');
+          return { pay: s.length ? s[s.length - 1].payload : null,
+                   closed: document.getElementById('wa-biz').style.display === 'none',
+                   steps: window.__ycSelfDbg ? window.__ycSelfDbg.steps : [] }; }""")
+        pay25, steps25 = st25['pay'], st25['steps']
+        ok25 = bool(pay25) and st25['closed']
+        if ok25:
+            break
+    ok25 = ok25 and bool(pay25) and pay25.get('phone') == '+85291234567' \
+        and any(str(x).startswith('wa-biz:scan flat') for x in steps25)
+    report('A25 商家扁平读法整链（标签→紧随叶→发送→关页）', ok25 and not errs25,
+           f'pay={pay25} flat_step={any(str(x).startswith("wa-biz:scan flat") for x in steps25)} errs={errs25[:2]}')
+    pg.close()
+
 
 def suite_workbench_new(b):
-    # —— 3.9.4 新增：存量号类型迁移（默认值预填＋可改）与手填资料落盘 ——
-    # 对 3.9.3 的 tweak 两者都不存在，必须失败（先复现后修复）。
+    # —— 手填资料落盘（3.9.4，保留）与平台键唯一事实源（3.9.5 改写 C5）——
+    # C5 原验「存量号类型迁移」，3.9.5 功能已删、断言随之改写（见下）。
     dist_url = f'http://127.0.0.1:{PORT_DIST}/index.html'
 
-    # C5 迁移：Ching 预填个人版、AXPM（现名「业务信息」）预填商家版；改 Ching 为
-    # 商家版后保存，两号类型都落 yc-wa-types-v1
+    # C5 平台键唯一事实源（3.9.5 改写）：双平台账号就位、旧定型存储被
+    # 预置（yc-wa-types-v1 毒化 + 迁移快照键移除，模拟 3.9.4 升级首启）
+    # 时，观察多个心跳周期：启动全程不得出现类型弹窗 #yc-watype-modal、
+    # 工作台不得出现类型指定入口 need-wa-type。对 3.9.4 的 tweak 本场景
+    # 必然失败（迁移弹窗会自动弹出）——即本次删除的复现证据。平台分流
+    # 本身（whatsapp 只跑 personal、whatsappbiz 只跑 biz）由 A19/A20/
+    # A21/A23 在 overlay 层断言。
     pg = b.new_page(viewport={'width': 1242, 'height': 864})
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)[:140]))
     pg.goto(dist_url)
     pg.wait_for_timeout(3500)
     # 播种须在页面加载后：浏览器演示模式启动时会清账号键（真实 Electron
-    # 持久化环境无此动作）；同时移掉迁移快照键，模拟「升级首启时存量号
-    # 已在表里」的真实时序——tweak 下一拍会以这批号为存量重新快照
+    # 持久化环境无此动作）
     pg.evaluate("""() => { try {
       localStorage.setItem('yichat_accounts_whatsapp', JSON.stringify([
-        { id: 'acc-ching', name: 'Ching' },
+        { id: 'acc-ching', name: 'Ching' }]));
+      localStorage.setItem('yichat_accounts_whatsappbiz', JSON.stringify([
         { id: 'acc-axpm', name: '业务信息' }]));
+      localStorage.setItem('yc-wa-types-v1', JSON.stringify({ 'acc-ching': 'biz' }));
       localStorage.removeItem('yc-wa-type-init-v1');
       localStorage.removeItem('yc-wa-legacy-v1');
     } catch (e) {} }""")
-    modal = False
-    deadline = time.time() + 25
+    seen_modal, seen_entry, wb_ok = False, False, False
+    deadline = time.time() + 20
     while time.time() < deadline:
         pg.wait_for_timeout(800)
-        modal = pg.evaluate("() => { var m = document.getElementById('yc-watype-modal'); return !!(m && m.style.display !== 'none'); }")
-        if modal:
-            break
-        need = pg.evaluate("() => { var n = document.querySelector('.yc3-need-wrap [data-act=\"need-wa-type\"]'); return !!n; }")
-        if need:
-            pg.click('.yc3-need-wrap [data-act="need-wa-type"]')
-            pg.wait_for_timeout(800)
-            modal = pg.evaluate("() => { var m = document.getElementById('yc-watype-modal'); return !!(m && m.style.display !== 'none'); }")
-            if modal:
-                break
-    prefill = pg.evaluate("""() => {
-      var rows = document.querySelectorAll('#yc-watype-modal .ycwat-row');
-      var out = [];
-      for (var i = 0; i < rows.length; i++) {
-        var on = rows[i].querySelector('.ycwat-opt.on');
-        out.push({ acct: rows[i].getAttribute('data-acct'), sel: on ? on.getAttribute('data-t') : '' });
-      }
-      return out;
-    }""") if modal else []
-    pre_ok = len(prefill) == 2 \
-        and any(r['acct'] == 'acc-ching' and r['sel'] == 'personal' for r in prefill) \
-        and any(r['acct'] == 'acc-axpm' and r['sel'] == 'biz' for r in prefill)
-    saved = None
-    if modal and pre_ok:
-        pg.click('#yc-watype-modal .ycwat-row[data-acct="acc-ching"] .ycwat-opt[data-t="biz"]')
-        pg.click('#yc-watype-save')
-        pg.wait_for_timeout(900)
-        saved = pg.evaluate("() => { try { return JSON.parse(localStorage.getItem('yc-wa-types-v1') || '{}'); } catch (e) { return {}; } }")
-    ok5 = modal and pre_ok and bool(saved) and saved.get('acc-ching') == 'biz' and saved.get('acc-axpm') == 'biz'
-    report('C5 存量号类型迁移（默认预填＋可改＋落盘）', bool(ok5) and not errs,
-           f'modal={modal} prefill={prefill} saved={saved} errs={errs[:2]}')
+        st5 = pg.evaluate("""() => ({
+          wb: !!document.getElementById('yc-wb'),
+          modal: !!document.getElementById('yc-watype-modal'),
+          entry: !!document.querySelector('[data-act="need-wa-type"]') })""")
+        wb_ok = wb_ok or st5['wb']
+        seen_modal = seen_modal or st5['modal']
+        seen_entry = seen_entry or st5['entry']
+    ok5 = wb_ok and not seen_modal and not seen_entry
+    report('C5 平台键唯一事实源（无类型弹窗/入口、旧定型存储不采用）', bool(ok5) and not errs,
+           f'wb={wb_ok} modal_seen={seen_modal} entry_seen={seen_entry} errs={errs[:2]}')
     pg.close()
 
     # C6 手填资料：need 区出现手填入口 → 填名/电话保存 → 手填存储落盘、
@@ -532,10 +571,7 @@ def suite_workbench_new(b):
     pg.wait_for_timeout(3500)
     # 同 C5：加载后播种（演示模式启动会清账号键），口径与真实环境一致
     pg.evaluate("""() => { try {
-      localStorage.setItem('yc-wa-type-init-v1', '1');
-      localStorage.setItem('yc-wa-legacy-v1', JSON.stringify(['acc-axpm']));
       localStorage.setItem('yichat_accounts_whatsapp', JSON.stringify([{ id: 'acc-axpm', name: '业务信息', phone: '' }]));
-      localStorage.setItem('yc-wa-types-v1', JSON.stringify({ 'acc-axpm': 'biz' }));
       localStorage.setItem('yc-manual-needed-v1', JSON.stringify({ 'acc-axpm': { plat: 'whatsapp', ts: 1 } }));
     } catch (e) {} }""")
     item = False

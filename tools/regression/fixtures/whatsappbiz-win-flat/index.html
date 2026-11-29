@@ -1,0 +1,100 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body>
+<!-- 仿真依据：3.9.4 真机日志 overlay-diag-cc2afdd1.log 的 lastBizStruct 全文
+     （商家资料整页，Windows 1529×968）。记录器列出的字段区叶序为：
+     编辑 | 编辑 | v(len=17,fs=16) | 业务信息 | 商企名称 | v(len=13,lat=12)
+     | 营业时间 | …（星期/时段行多组）… | 类别 | … | 电话号码 | v(len=17,d=11)。
+     定案：名（AXPM Services）与电话都在各自标签的「紧随叶」，记录器的扁平
+     文档顺序遍历看得见；现行容器锚定扫描恒读空（wa-biz:scan 60 次 n=0 p=0）
+     ——标签与值分属深层不同容器（WA 网页版字段行层层套娃，标签向上 4 层
+     祖先内没有值），仅文档顺序相邻。本夹具按此叶序复刻：标签深埋在自己
+     的行容器里（向上 5 层才到公共祖先），值在另一个同级容器中，电话字段
+     放在序列尾部（营业时间行、类别行之后）。旧法必须复现 n=0 p=0、
+     记录器必须列出同样的叶序、新扁平读法必须读出名与电话并整链关页。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="24" height="24" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:458px;height:100vh;background:#fff;z-index:1">
+  <div style="padding:10px 16px;font-size:19px">Chats</div>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer Two</div><div style="font-size:13px;color:#667781">ok</div></div></div>
+</div>
+<div id="wa-biz" style="display:none;position:fixed;left:64px;top:0;width:1465px;height:100vh;background:#f0f2f5;z-index:2">
+  <header style="width:1465px;height:64px;display:flex;align-items:center;gap:12px;background:#fff"><button id="wa-biz-back" style="width:40px;height:40px">✕</button><h2 style="font-size:19px">个人主页</h2></header>
+  <div style="width:1417px;margin:0 auto">
+    <div style="width:1000px;margin:0 auto;background:#fff;padding:0 0 24px">
+      <div style="width:400px;height:225px;background:#dfe5e7;position:relative">
+        <button style="position:absolute;right:12px;top:12px;width:100px;height:40px"><span style="font-size:14px">编辑</span></button>
+        <span style="position:absolute;left:16px;bottom:10px;font-size:14px;background:#fff;padding:2px 10px;border-radius:999px">Monday motivation</span>
+      </div>
+      <div style="display:flex;justify-content:flex-start;padding:0 24px;margin-top:-20px">
+        <div id="wa-biz-photo" style="width:128px;height:128px;border-radius:50%;background:#fff"><img id="wa-biz-img" width="120" height="120" alt=""></div>
+        <button style="width:98px;height:40px;margin-left:auto"><span style="font-size:14px">编辑</span></button>
+      </div>
+      <div style="padding:20px 24px 4px"><span role="heading" style="font-size:19px;font-weight:600">业务信息</span></div>
+      <!-- 商企名称：标签与值分属不同容器、仅文档顺序相邻（标签向上 5 层才与值同祖先） -->
+      <div style="padding:10px 24px 0">
+        <div><div><div style="display:flex;gap:16px;align-items:center">
+          <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+          <div><div><span style="font-size:13px;color:#667781">商企名称</span></div></div>
+        </div></div></div>
+      </div>
+      <div style="padding:2px 24px 10px 80px">
+        <div><div><span style="font-size:14px">AXPM Services</span></div></div>
+      </div>
+      <!-- 营业时间（标签 + 星期/时段行，复刻真机叶序中段） -->
+      <div style="padding:10px 24px 0">
+        <div><div><div style="display:flex;gap:16px;align-items:center">
+          <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+          <div><div><span style="font-size:13px;color:#667781">营业时间</span></div></div>
+        </div></div></div>
+      </div>
+      <div style="padding:2px 24px 10px 80px">
+        <div><span style="font-size:14px">周一</span></div>
+        <div><span style="font-size:14px">09:00–18:00</span></div>
+        <div><span style="font-size:14px">周二</span></div>
+        <div><span style="font-size:14px">09:00–18:00</span></div>
+      </div>
+      <!-- 类别 -->
+      <div style="padding:10px 24px 0">
+        <div><div><div style="display:flex;gap:16px;align-items:center">
+          <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+          <div><div><span style="font-size:13px;color:#667781">类别</span></div></div>
+        </div></div></div>
+      </div>
+      <div style="padding:2px 24px 10px 80px">
+        <div><span style="font-size:14px">购物</span></div>
+      </div>
+      <!-- 电话号码：序列尾部，同样标签/值分容器。值叶带 U+200E 方向标记
+           （&#8206;）：真机叶 len=17/d=11，比明文号码多 3 个不可见字符——
+           记录器只数字符类所以看得见，旧扫描的 ^\+ 形状正则被方向标记
+           挡在门外（恒 p=0 的另一半根源）。新扁平读法做形状校验前须先
+           剥离这类格式字符。 -->
+      <div style="padding:10px 24px 0">
+        <div><div><div style="display:flex;gap:16px;align-items:center">
+          <div style="width:40px;height:40px;flex:none"><svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg></div>
+          <div><div><span style="font-size:13px;color:#667781">电话号码</span></div></div>
+        </div></div></div>
+      </div>
+      <div style="padding:2px 24px 10px 80px">
+        <div><div><span style="font-size:14px">&#8206;&#8206;+852 9123 4567&#8206;</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+var biz = document.getElementById('wa-biz');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ biz.style.display = biz.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-biz-back').addEventListener('click', function(){ biz.style.display = 'none'; });
+if (location.search.indexOf('open=1') >= 0) biz.style.display = 'block';
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-biz-img').src = PNG;
+document.getElementById('wa-rail-img').src = PNG;
+var avs = document.querySelectorAll('.wa-list-av'); for (var i = 0; i < avs.length; i++) avs[i].src = PNG;
+</script>
+<script src="../overlay.js"></script>
+</body></html>
