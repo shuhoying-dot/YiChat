@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body>
+<!-- A18 忙锁看门狗：左轨头像 img 指向 hang.png，回归里用 pg.route 把该请求
+     永久挂起（不响应）→ 被动读的头像转换 fetch 永不返回 → ycSelfBusy 被
+     占死。旧代码：5 秒被动拍先占锁，9 秒自动拍每拍都在 busy 门 return，
+     tries 永远涨不上去、步名冻结（3.9.2 真机冻结签名的另一候选成因）。
+     新代码：busy 超过 25 秒被看门狗强制清零 + 留 busy:watchdog-reset 步，
+     自动尝试随后恢复推进（try#1、try#2 相继出现）。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt="" src="hang.png"></button>
+  </div>
+</header>
+<div style="position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:1">
+  <div style="padding:14px 16px;font-size:19px">WhatsApp</div>
+</div>
+<script>
+document.getElementById('wa-profile-btn').addEventListener('click', function(){});
+</script>
+<script src="../overlay.js"></script>
+</body></html>

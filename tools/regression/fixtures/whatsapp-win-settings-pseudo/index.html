@@ -1,0 +1,72 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0} div,span,header,h2{box-sizing:border-box}
+#photo{position:relative;background-image:none}
+#photo::before{content:'';display:block;width:120px;height:120px;border-radius:50%;background-image:url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=')}
+</style></head><body>
+<!-- 仿真依据：whatsapp-20261129-143851-2 真机 v=2 快照直录——个人设置页照片
+     元素（120x120）自身计算 backgroundImage = 'none'、快照内全树 bg 无 url(；
+     其后代位于快照深度上限（24 层，照片恰在第 24 层）之下不可见。活体媒体门
+     已穷举后代 img/canvas 与任意位置 bg-url 仍失败（1529 宽窗下根部门可过、
+     三个版本识别从未触发），渲染通道按排除法只剩 ::before/::after 伪元素
+     （或 SVG <image>）。本夹具即以 ::before 背景复刻该通道：元素自身 bg=none、
+     无任何后代。旧媒体门对此失明；新媒体门须认伪元素背景。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:1">
+  <header style="height:64px;display:flex;align-items:center;padding:0 16px"><span style="font-size:19px">WhatsApp</span><button style="width:40px;height:40px">＋</button><button style="width:40px;height:40px">⋮</button></header>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:2">
+ <div style="width:458px;height:968px">
+  <div style="width:458px;height:968px">
+   <header style="height:64px;display:flex;align-items:center;padding:0 20px"><div style="width:418px;height:28px"><div><h2 style="margin:0"><span><span><span><span style="font-size:19px">Ching</span></span></span></span></h2></div></div></header>
+   <div style="width:458px;height:904px">
+    <div style="width:458px;height:48px;padding:4px 20px"><div style="width:370px;height:20px"><input type="text" placeholder="搜索" style="width:370px;height:20px"></div></div>
+    <div style="width:458px;height:856px">
+     <div role="listbox" style="width:458px;height:832px">
+      <div style="width:442px;height:237px">
+       <div style="width:442px;height:157px">
+        <div style="width:120px;height:123px;margin:0 auto">
+         <div id="photo" style="width:120px;height:120px;border-radius:50%"></div>
+        </div>
+        <div style="width:156px;height:60px;margin:0 auto"><div style="width:156px;height:40px"></div></div>
+       </div>
+      </div>
+      <div id="menu"></div>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+<script>
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-rail-img').src = PNG;
+document.querySelector('.wa-list-av').src = PNG;
+var titles = ['个人主页','账户','隐私','对话','通知','键盘快捷方式','帮助与反馈','退出'];
+var menu = document.getElementById('menu');
+titles.forEach(function (t, i) {
+  var b = document.createElement('button');
+  b.setAttribute('role', 'option');
+  b.style.cssText = 'display:block;width:442px;height:' + (i === 7 ? 60 : 68) + 'px;background:none;border:none;padding:0;text-align:left';
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:16px;height:100%;padding:0 8px';
+  var ic = document.createElement('div');
+  ic.style.cssText = 'width:40px;height:40px;flex:none';
+  ic.innerHTML = '<svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg>';
+  var tx = document.createElement('div');
+  tx.style.cssText = 'font-size:17px';
+  tx.textContent = t;
+  row.appendChild(ic); row.appendChild(tx); b.appendChild(row); menu.appendChild(b);
+});
+var st = document.getElementById('wa-settings');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ st.style.display = st.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+</script>
+<script src="../overlay.js"></script>
+</body></html>

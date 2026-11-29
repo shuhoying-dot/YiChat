@@ -1,0 +1,68 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0} div,span,header,h2{box-sizing:border-box}</style></head><body>
+<!-- 仿真依据：whatsapp-20261129-143851-2 真机 v=2 快照（3.9.2 时段，用户把窗口
+     缩到视口 657×779 后导出）。个人设置抽屉链：照片 120x123>120x120，祖先链
+     310x157 → 310x237 → 326x657 → 336x657 → 336x657（整列只有 ~336 宽）。
+     3.9.2 个人根部门：根宽须 ∈[360,620] 且 <视口宽/2（=328.5）——交集为空，
+     且真链最宽 336 连 360 下限都不到 → 识别在数学上不可能成立（与媒体无关：
+     本夹具头像用 img 通道，媒体门在旧代码下可过，单独隔离根部门缺陷）。
+     视口由回归以 657×779 打开本页。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:336px;height:100vh;background:#fff;z-index:1">
+  <div style="padding:14px 16px;font-size:19px">WhatsApp</div>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:64px;top:0;width:336px;height:100vh;background:#fff;z-index:2">
+ <div style="width:336px;height:779px">
+  <div style="width:336px;height:700px">
+   <div style="width:326px;height:700px">
+    <header style="height:64px;display:flex;align-items:center;padding:0 20px"><div style="width:286px;height:28px"><div><h2 style="margin:0"><span><span><span><span style="font-size:19px">Ching</span></span></span></span></h2></div></div></header>
+    <div style="width:326px;height:636px">
+     <div style="width:310px;height:48px;padding:4px 10px"><div style="width:290px;height:20px"><input type="text" placeholder="搜索" style="width:290px;height:20px"></div></div>
+     <div style="width:310px;height:237px">
+      <div style="width:310px;height:157px">
+       <div style="width:120px;height:123px;margin:0 auto">
+        <div id="photo" style="width:120px;height:120px;border-radius:50%;overflow:hidden"><img id="photo-img" width="120" height="120" alt=""></div>
+       </div>
+       <div style="width:173px;height:60px;margin:0 auto"><div style="width:173px;height:40px"></div><div style="width:24px;height:24px"></div></div>
+      </div>
+     </div>
+     <div id="menu" role="listbox" style="width:310px"></div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+<script>
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-rail-img').src = PNG;
+document.querySelector('.wa-list-av').src = PNG;
+document.getElementById('photo-img').src = PNG;
+var titles = ['个人主页','账户','隐私','对话','通知','键盘快捷方式','帮助与反馈','退出'];
+var menu = document.getElementById('menu');
+titles.forEach(function (t, i) {
+  var b = document.createElement('button');
+  b.setAttribute('role', 'option');
+  b.style.cssText = 'display:block;width:310px;height:60px;background:none;border:none;padding:0;text-align:left';
+  var row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:16px;height:100%;padding:0 8px';
+  var ic = document.createElement('div');
+  ic.style.cssText = 'width:40px;height:40px;flex:none';
+  ic.innerHTML = '<svg width="24" height="24"><circle cx="12" cy="12" r="10" fill="#8696a0"/></svg>';
+  var tx = document.createElement('div');
+  tx.style.cssText = 'font-size:17px';
+  tx.textContent = t;
+  row.appendChild(ic); row.appendChild(tx); b.appendChild(row); menu.appendChild(b);
+});
+var st = document.getElementById('wa-settings');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ st.style.display = st.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+</script>
+<script src="../overlay.js"></script>
+</body></html>

@@ -227,6 +227,100 @@ def suite_overlay(b):
            f'open_samples={seen7} uncloaked={viol7} sends={sent7}')
     pg.close()
 
+    # —— 3.9.3 新增五场景（真机证据：overlay-diag-c26a92c0.log + v=2 快照
+    # whatsapp-20261129-143851 / -2，先复现后修复，旧代码必须全数失败）——
+    # A14 窄窗（657×779）：个人根部门旧带 [360,620]∩<视口/2 为空集、真链仅 336 宽
+    VP_NARROW = {'width': 657, 'height': 779}
+    sent, _, errs = scenario(base + '/whatsapp-win-narrow/', 45,
+                             "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
+                             viewport=VP_NARROW)
+    ok14 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
+    report('A14 WA 设置主页自动抓取（窄窗 657·根部门）', ok14 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
+
+    # A15 伪元素头像（1529）：照片自身 bg=none、无后代，图在 ::before 背景里
+    sent, _, errs = scenario(base + '/whatsapp-win-settings-pseudo/', 45,
+                             "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
+                             viewport=VP_WIN)
+    ok15 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
+    report('A15 WA 设置主页自动抓取（伪元素头像·媒体门）', ok15 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
+
+    # A16 diag 必达：面板永不匹配 + 第 6 次点击后就绪门翻 false（真机冻结签名）
+    pg = b.new_page(viewport=VP_WIN)
+    errs16 = []
+    pg.on('pageerror', lambda e: errs16.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.goto(base + '/whatsapp-diag-freeze/')
+    diag16 = ''
+    deadline = time.time() + 115
+    while time.time() < deadline:
+        pg.wait_for_timeout(1000)
+        diag16 = pg.evaluate("() => (window.__ycSelfDbg && window.__ycSelfDbg.lastDiag) || ''")
+        if diag16:
+            break
+    steps16 = pg.evaluate("() => (window.__ycSelfDbg ? window.__ycSelfDbg.steps : [])")
+    ok16 = 'wa-personal:diag' in diag16 and any(str(s).startswith('wa-personal:diag') for s in steps16)
+    report('A16 WA 个人诊断必达（耗尽后就绪门关闭仍留痕）', ok16 and not errs16,
+           f'lastDiag={diag16[:130]} errs={errs16[:2]}')
+    pg.close()
+
+    # A17 商家标记中毒：v1 标记已置（3.9.0 误抓名置下）→ 旧代码自动流程永不跑；
+    # 新代码 WA 标记键升 v2 → 自动重跑一轮、锚定扫描纠正名字并置 v2 标记
+    pg = b.new_page(viewport=VP_WIN)
+    errs17 = []
+    pg.on('pageerror', lambda e: errs17.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.add_init_script("try { localStorage.setItem('yc-self-captured-v1', '1'); } catch (e) {}")
+    pg.goto(base + '/whatsapp-win-biz/')
+    ok17, flag17, steps17 = False, None, []
+    deadline = time.time() + 55
+    while time.time() < deadline:
+        pg.wait_for_timeout(800)
+        st17 = pg.evaluate("""() => ({
+          named: (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name === 'AXPM Services'),
+          closed: document.getElementById('wa-biz').style.display === 'none',
+          flag: localStorage.getItem('yc-self-captured-v2'),
+          steps: window.__ycSelfDbg ? window.__ycSelfDbg.steps : [] })""")
+        ok17, flag17, steps17 = st17['named'] and st17['closed'], st17['flag'], st17['steps']
+        if ok17 and flag17:
+            break
+    ok17 = bool(ok17 and flag17) and any(str(s).startswith('wa-biz:scan') for s in steps17)
+    report('A17 WA 商家标记中毒自愈（v1 毒标记→v2 重跑纠名）', ok17 and not errs17,
+           f'flag2={"SET" if flag17 else "MISSING"} scan_step={any(str(s).startswith("wa-biz:scan") for s in steps17)} errs={errs17[:2]}')
+    pg.close()
+
+    # A18 忙锁看门狗：头像 fetch 被路由永久挂起（前两次请求），busy 占死后须被
+    # 看门狗清零、自动尝试恢复推进到 try#2（第三次请求起放行小图）
+    import base64 as _b64
+    png18 = _b64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=')
+    pg = b.new_page(viewport={'width': 1242, 'height': 864})
+    errs18 = []
+    pg.on('pageerror', lambda e: errs18.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    req18 = {'n': 0}
+
+    def hang18(route):
+        req18['n'] += 1
+        if req18['n'] <= 2:
+            pass  # 永不响应：请求挂起
+        else:
+            route.fulfill(status=200, content_type='image/png', body=png18)
+
+    pg.route('**/hang.png', hang18)
+    pg.goto(base + '/whatsapp-hang/', wait_until='domcontentloaded')  # 挂起的 img 会堵 load 事件，只能等 DOM 就绪
+    steps18 = []
+    deadline = time.time() + 115
+    while time.time() < deadline:
+        pg.wait_for_timeout(1000)
+        steps18 = pg.evaluate("() => (window.__ycSelfDbg ? window.__ycSelfDbg.steps : [])")
+        if 'busy:watchdog-reset' in steps18 and 'try:whatsapp#2' in steps18:
+            break
+    ok18 = 'busy:watchdog-reset' in steps18 and 'try:whatsapp#2' in steps18
+    report('A18 WA 忙锁看门狗（头像转换挂死后自愈）', ok18 and not errs18,
+           f'steps_tail={steps18[-5:]} errs={errs18[:2]}')
+    pg.close()
+
 
 def suite_toggle(b):
     pg = b.new_page(viewport={'width': 560, 'height': 700})

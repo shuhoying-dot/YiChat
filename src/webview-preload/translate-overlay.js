@@ -564,7 +564,10 @@
   // 157–198KB（753–944 节点），按 bg ≤60 节点、st ≤40 节点的保守上限
   // 估算增量 ≲19KB（约一成以内），不会爆量。
   function buildSnapshot() {
-    var MAX_DEPTH = 24, MAX_NODES = 4000;  // 深度按真页面实测留余量（商务套件输入框在 15 层深处，14 会把关键区截在门外）
+    var MAX_DEPTH = 30, MAX_NODES = 4000;  // 深度按真页面实测留余量（商务套件输入框在 15 层深处，14 会把关键区截在门外）
+    // 3.9.3：深度 24→30——个人设置页照片恰在第 24 层（两份真机快照实测），
+    // 其后代连续三轮被截断、媒体形态不可见；真机全树仅约 950 节点，
+    // 离 4000 节点上限还远，加深不爆量。
     var count = 0, truncated = false;
     function walk(el, depth) {
       if (!el) return null;
@@ -2442,6 +2445,15 @@
       d.at = Date.now();
     } catch (e) {}
   }
+  // 3.9.3：持久注记——steps 是 24 步环形缓冲，关键结论写进独立字段
+  // （lastDiag / lastBiz / lastAuto），日志序列化整个 __ycSelfDbg 对象，
+  // 后续步名再多也不会把结论冲掉（3.9.2 真机诊断三轮被可观测性缺陷掩盖的教训）。
+  function ycSelfNote(key, val) {
+    try {
+      var d = window.__ycSelfDbg || (window.__ycSelfDbg = { tries: 0, steps: [] });
+      d[key] = val;
+    } catch (e) {}
+  }
   // 合成真实鼠标事件序列：有些平台按钮只认 mousedown/pointerdown，裸 .click() 点不动
   function ycRealClick(el) {
     if (!el) return;
@@ -2456,11 +2468,20 @@
   // 每号一次标记（存平台页 localStorage，随账号分区持久）：抓到过带名字的资料后，
   // 自动开页永久停用——自动开页只是新号的首次引导，不是每次启动的例行动作（3.8.6 定版设计）。
   var YC_SELF_FLAG_KEY = 'yc-self-captured-v1';
+  // 3.9.3：WhatsApp 的标记键升 v2。3.9.0 的通用扫描曾把商家页分区标题
+  // 「业务信息」当商企名称抓走并置下 v1 标记——标记语义是「抓到过就永不
+  // 自动开页」，错误捕获被永久锁死、后续版本的锚定扫描再没机会上场纠正
+  // （3.9.2 真机日志实据：商家 webview 步名历史仅 4 步、零 try/零 rail-click，
+  // 自动流程根本没跑）。WA 换 v2 键 = 每号在新代码下重跑一轮自动抓取，
+  // 正确 named 发送会经同一通道覆盖宿主里存的错名；TG 不受影响、仍用 v1。
+  function ycSelfFlagKey() {
+    return String(profilePlatformKey || '').toLowerCase() === 'whatsapp' ? 'yc-self-captured-v2' : YC_SELF_FLAG_KEY;
+  }
   function ycSelfHasFlag() {
-    try { return !!localStorage.getItem(YC_SELF_FLAG_KEY); } catch (e) { return false; }
+    try { return !!localStorage.getItem(ycSelfFlagKey()); } catch (e) { return false; }
   }
   function ycSelfSetFlag() {
-    try { localStorage.setItem(YC_SELF_FLAG_KEY, String(Date.now())); } catch (e) {}
+    try { localStorage.setItem(ycSelfFlagKey(), String(Date.now())); } catch (e) {}
   }
   function ycSelfSend(p) {
     if (!p || (!p.name && !p.phone && !p.avatarUrl)) return;
@@ -2502,6 +2523,16 @@
         var m = /url\(["']?([^"')]+)["']?\)/.exec(bg);
         if (m) src = m[1];
       }
+      if (!src) {
+        // 3.9.3：图在 ::before/::after 伪元素背景里时，从伪元素计算值取 URL
+        var pseudos = ['::before', '::after'];
+        for (var pi = 0; pi < pseudos.length && !src; pi++) {
+          var pbg = '';
+          try { pbg = getComputedStyle(el, pseudos[pi]).backgroundImage || ''; } catch (e) {}
+          var pm = /url\(["']?([^"')]+)["']?\)/.exec(pbg);
+          if (pm) src = pm[1];
+        }
+      }
       if (!src) { done(''); return; }
       ycUrlToDataUrl(src, done);
     } catch (e) { done(''); }
@@ -2538,20 +2569,35 @@
   // 套娃与一层 458x0 零高层；页眉（h2>span 链）只有账号名、无返回钮；
   // 照片下方是 role=option 的菜单按钮行；面板内无电话。
   // 3.9.0 真机失败根因（同链夹具探针复现，日志签名与真机一致）：
-  // ① 面板子树内没有任何 img/canvas（快照实据），头像是纯 div 的 CSS 背景，
-  //    且计算值不以 url( 开头（分层背景：渐变等叠层在图片层之上）——旧媒体
-  //    判据要求 url( 必须在计算值首位，对这类头像完全失明，面板永不识别
-  //    （rail-click 连点、只 sent:avatar-only、wa:cloaked 一次未现）。
-  //    A12 夹具的头像是裸 url( 背景，测不出这一类。本版媒体判定改为：
-  //    子树全量扫描、url( 出现在计算值任意位置即算媒体。
+  // ① 头像媒体形态当时只能从「面板内无 img/canvas」反推为分层 CSS 背景，
+  //    媒体判定先改为：子树全量扫描、url( 出现在计算值任意位置即算媒体。
+  //    【3.9.3 更正】v=2 快照（whatsapp-20261129-143851-2）直录：照片元素
+  //    自身计算 backgroundImage 就是 'none'、全树 bg 无 url(——分层背景说
+  //    不成立；且照片恰在快照深度上限第 24 层、后代三轮被截断不可见。
+  //    活体判据穷举后代 img/canvas/bg-url 仍失败，按排除法通道只剩
+  //    ::before/::after 伪元素背景或 SVG <image>，3.9.3 媒体门已扩入
+  //    （ycWaPseudoBgHasUrl + svg/image 后代）；快照深度同步升到 30。
   // ② 从内层 120x120 照片数，旧版 14 步攀爬上限恰好停在 458x0 零高层
   //    （真根 459 还差一步），以 0 高为根的位置校验必然拒绝。本版攀爬
   //    放宽到 20 步、根必须高 ≥480（零高/矮层永不作根），并优先取
   //    「含页眉的最内层有效根」——设置页的页眉与内容同在这棵子树里。
+  // 伪元素背景探针（3.9.3）：getComputedStyle(el) 不带伪元素参数时读不到
+  // ::before/::after 的背景——真机 v=2 快照直录照片元素自身 bg='none'、全树
+  // bg 无 url(，活体旧媒体门（后代 img/canvas + 任意位置 bg-url）仍失败，
+  // 按排除法渲染通道只剩伪元素背景或 SVG <image>，本版一并纳入。
+  function ycWaPseudoBgHasUrl(el) {
+    var pseudos = ['::before', '::after'];
+    for (var i = 0; i < pseudos.length; i++) {
+      var bg = '';
+      try { bg = getComputedStyle(el, pseudos[i]).backgroundImage || ''; } catch (e) {}
+      if (bg.indexOf('url(') >= 0) return true;
+    }
+    return false;
+  }
   function ycWaPersonalMediaEl(el) {
     if (el.tagName === 'IMG') return el;
     var im = null;
-    try { im = el.querySelector('img, canvas'); } catch (e) {}
+    try { im = el.querySelector('img, canvas, svg, image'); } catch (e) {}
     if (im) return im;
     var nodes = [el];
     var desc = el.querySelectorAll('*');
@@ -2560,6 +2606,7 @@
       var bg = '';
       try { bg = getComputedStyle(nodes[j]).backgroundImage || ''; } catch (e) {}
       if (bg.indexOf('url(') >= 0) return nodes[j];
+      if (ycWaPseudoBgHasUrl(nodes[j])) return nodes[j];
     }
     return null;
   }
@@ -2574,7 +2621,13 @@
       var p = el, tall = null, withHdr = null;
       for (var d = 0; d < 20 && p; d++) {
         var pr = p.getBoundingClientRect();
-        if (pr.width >= 360 && pr.width <= 620 && pr.width < window.innerWidth * 0.5) {
+        // 3.9.3 根部门改视口相对：旧带 [360,620] 且 <视口宽/2 在窄窗下是空集
+        // （真机 657×779：视口/2=328.5 < 360，且真抽屉链只有 336 宽，连下限
+        // 都不到——whatsapp-20261129-143851-2 v=2 快照实据），识别数学上不
+        // 可能成立。新带 [280,660] + 须窄于窗口 24 以上（排除整窗层）；
+        // 商家整页壳 ≥900 宽、内容列 ≥900 链，由 660 上限天然排除，
+        // 不再需要 <50% 规则。
+        if (pr.width >= 280 && pr.width <= 660 && pr.width < window.innerWidth - 24) {
           if (pr.height >= 480) {
             tall = p;
             if (!withHdr) { try { if (p.querySelector('header')) withHdr = p; } catch (e) {} }
@@ -2613,7 +2666,7 @@
         cands.push({ el: el, r: r, skew: Math.abs(r.width - r.height), area: r.width * r.height });
       }
       cands.sort(function (a, b) { return (a.skew - b.skew) || (b.area - a.area); });
-      if (!cands.length) { ycSelfDbg('wa-personal:diag none'); return; }
+      if (!cands.length) { ycSelfDbg('wa-personal:diag none'); ycSelfNote('lastDiag', 'wa-personal:diag none'); return; }
       var parts = [];
       for (var j = 0; j < cands.length && j < 3; j++) {
         var c = cands[j];
@@ -2639,7 +2692,9 @@
         var media = ycWaPersonalMediaEl(c.el) ? 1 : 0;
         parts.push(Math.round(c.r.width) + 'x' + Math.round(c.r.height) + ' m=' + media + ' bg=' + bgTxt + ' ^' + chain.join('^'));
       }
-      ycSelfDbg('wa-personal:diag ' + parts.join(' | '));
+      var diagStr = 'wa-personal:diag ' + parts.join(' | ');
+      ycSelfDbg(diagStr);
+      ycSelfNote('lastDiag', diagStr);
     } catch (e) {}
   }
   // 菜单行判定：叶子若身处一行式菜单项（52–92 高、≥200 宽的行，行内另有
@@ -2712,13 +2767,22 @@
   }
   // 个人版关页：页眉有返回钮就点它（资料抽屉）；没有（设置主页）就点
   // 左轨第一个钮（会话）切回列表。
+  // 关页左轨兜底（3.9.3）：取全页第一个「带按钮」的页眉里的第一个钮——
+  // 抽屉页眉（无钮）若恰好排在 DOM 最前，只取第一个 header 会拿到空手而归。
+  function ycFirstHeaderBtn() {
+    var hdrs = document.querySelectorAll('header');
+    for (var i = 0; i < hdrs.length; i++) {
+      var b = hdrs[i].querySelector('button');
+      if (b) return b;
+    }
+    return null;
+  }
   function ycWaPersonalClose(root) {
     var hdr = null;
     try { hdr = root.querySelector('header'); } catch (e) {}
     var back = hdr ? hdr.querySelector('button') : null;
     if (back) { ycRealClick(back); ycSelfDbg('wa-personal:close-back'); return; }
-    var railEl = document.querySelector('header');
-    var navBtn = railEl ? railEl.querySelector('button') : null;
+    var navBtn = ycFirstHeaderBtn();
     if (navBtn) { ycRealClick(navBtn); ycSelfDbg('wa-personal:close-rail'); }
   }
 
@@ -2848,8 +2912,7 @@
     try { phdr = shell.querySelector('header'); } catch (e) {}
     var pback = phdr ? phdr.querySelector('button') : null;
     if (pback) { ycRealClick(pback); ycSelfDbg('wa-biz:close-back'); return; }
-    var railEl = document.querySelector('header');
-    var chatsBtn = railEl ? railEl.querySelector('button') : null;
+    var chatsBtn = ycFirstHeaderBtn();
     if (chatsBtn) { ycRealClick(chatsBtn); ycSelfDbg('wa-biz:close-rail'); }
   }
 
@@ -2857,7 +2920,16 @@
     var pf = ycWaPersonalPanel();
     if (pf) { ycSelfDbg('wa-personal:panel'); return ycWaPersonalScan(pf.root, pf.photo, pf.mediaEl); }
     var bf = ycWaBizPanel();
-    if (bf) { ycSelfDbg('wa-biz:panel'); return ycWaBizScan(bf.root, bf.photo); }
+    if (bf) {
+      ycSelfDbg('wa-biz:panel');
+      var bs = ycWaBizScan(bf.root, bf.photo);
+      // 3.9.3 必达日志：商家扫描每次留步 + 持久字段（只记名/电话长度、不记值）。
+      // 3.9.2 真机只见 panel 步、无后续，正是靠这条区分「扫描取空」与「没扫到」。
+      var bsDesc = 'wa-biz:scan n=' + (bs.name || '').length + ' p=' + (bs.phone || '').length;
+      ycSelfDbg(bsDesc);
+      ycSelfNote('lastBiz', bsDesc);
+      return bs;
+    }
     var rail = document.querySelector('header');
     if (rail) {
       var btns = rail.querySelectorAll('button');
@@ -3052,6 +3124,10 @@
     setTimeout(waUncloak, 9000); // 安全阀
     setTimeout(function () {
       ycSelfRead();
+      // 3.9.3：慢渲染补读——字段值异步填充时首读可能取空（3.9.2 真机商家页
+      // 被动扫描撞上渲染中途取空名即此理），1.5 秒后无条件补读一次；
+      // 发送有去重、抓到名后 ycSelfDone 会让关页轮询提前收工，无副作用。
+      setTimeout(function () { ycSelfRead(); }, 1500);
       ycCloseWhenDone(function () {
         // 关页按页面类型分流：商家整页走商家关页、个人抽屉走个人关页
         var bf = ycWaBizPanel();
@@ -3059,7 +3135,7 @@
         var pf = ycWaPersonalPanel();
         if (pf) ycWaPersonalClose(pf.root);
         setTimeout(waUncloak, 350);
-      }, Date.now() + 3200);
+      }, Date.now() + 4600);
     }, 1300);
     return true;
   }
@@ -3082,25 +3158,52 @@
     return false;
   }
   var ycAutoWasReady = false;
+  var ycFlagNoted = false;
   setInterval(ycSelfTick, 5000);
+  // 3.9.3 忙锁看门狗：头像转换的 fetch 没有超时，目标服务器挂起时回调永不
+  // 触发、ycSelfBusy 被永久占住，两个定时器全堵死（3.9.2 真机冻结签名的
+  // 候选成因之一，且与 ready 门成因产生完全相同的冻结形态）。busy 持续
+  // 超过 25 秒强制清零并留步：流程自愈，且下次日志能直接看到发生过。
+  var ycBusySince = 0;
   setInterval(function () {
     try {
-      if (ycSelfDone || ycSelfBusy) return;
-      if (ycSelfHasFlag()) return; // 本号已抓过：自动开页永久停用，只剩被动刷新
+      if (!ycSelfBusy) { ycBusySince = 0; return; }
+      if (!ycBusySince) { ycBusySince = Date.now(); return; }
+      if (Date.now() - ycBusySince > 25000) {
+        ycSelfBusy = false;
+        ycBusySince = 0;
+        ycSelfDbg('busy:watchdog-reset');
+        ycSelfNote('lastAuto', 'busy:watchdog-reset');
+      }
+    } catch (e) {}
+  }, 5000);
+  setInterval(function () {
+    try {
+      if (ycSelfDone) return;
+      // 3.9.3：耗尽诊断移到 busy/ready 两道门之前评估。3.9.2 真机实据
+      // （overlay-diag-c26a92c0.log）：个人 webview 步名数组冻结在 14 步
+      // ＝完整历史（未满 24 步上限，排除环形缓冲冲掉），止于 try#6 的
+      // rail-click——耗尽后每一拍都在 busy 或 ready 门 return，旧位置
+      // （ready 门之后）的 diag 分支永远走不到：诊断被故障模式本身挡死。
+      // 本位置只受 ycSelfDone 与「本轮未写过」约束，与页面/忙锁状态无关。
+      if (ycAutoTries >= 6 && String(profilePlatformKey || '').toLowerCase() === 'whatsapp' && !ycWaPersonalDiagDone) {
+        ycWaPersonalDiagDone = true;
+        try { ycWaPersonalDiag(); } catch (e) {}
+      }
+      if (ycSelfBusy) return;
+      if (ycSelfHasFlag()) {
+        // 3.9.3：标记关停每会话留一笔（3.9.2 时商家号被毒标记静默关停、
+        // 日志里看不出自动流程为何不跑，就是缺了这一笔）
+        if (!ycFlagNoted) { ycFlagNoted = true; ycSelfDbg('auto:off-flag'); ycSelfNote('lastAuto', 'auto:off-flag'); }
+        return; // 本号已抓过：自动开页永久停用，只剩被动刷新
+      }
       var fn = YC_SELF_AUTO[String(profilePlatformKey || '').toLowerCase()];
       if (!fn) return;
       var ready = ycSelfReady();
       if (ready && !ycAutoWasReady) { ycAutoTries = 0; ycWaPersonalDiagDone = false; ycSelfDbg('ready-reset'); }
       ycAutoWasReady = ready;
       if (!ready) return;
-      if (ycAutoTries >= 6) {
-        // 3.9.2：WA 一轮重试耗尽仍未抓到 → 个人流程写一条失败诊断（每轮一次）
-        if (String(profilePlatformKey || '').toLowerCase() === 'whatsapp' && !ycWaPersonalDiagDone) {
-          ycWaPersonalDiagDone = true;
-          ycWaPersonalDiag();
-        }
-        return;
-      }
+      if (ycAutoTries >= 6) return;
       if (Date.now() - ycLastInputAt < 8000) return;
       ycAutoTries++;
       ycSelfDbg('try:' + String(profilePlatformKey || '') + '#' + ycAutoTries);

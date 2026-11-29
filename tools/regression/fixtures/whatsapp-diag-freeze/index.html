@@ -1,0 +1,69 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0} div,span,header,h2{box-sizing:border-box}</style></head><body>
+<!-- 复刻 3.9.2 真机个人 webview 的冻结签名（overlay-diag-c26a92c0.log）：
+     步名数组冻结在 14 步＝完整历史（未满 24 步上限，排除环形缓冲冲掉），
+     止于 try#6 的 rail-click，wa-personal:diag 一次未现。diag 分支在 9 秒
+     定时器里排在 busy/ready 两道门之后：一轮耗尽后页面停在「设置页开着」
+     的状态，ready 翻 false（或 busy 被挂起的头像转换占住），后续每一拍
+     都在前门 return，永远走不到 diag。本夹具：面板永不匹配（照片是无任何
+     媒体通道的空 div），第 6 次点头像后摘掉左轨头像 img（设置页定格、
+     就绪探针翻 false），复刻耗尽后 ready 门关闭的时序。旧代码：diag 永不
+     触发；新代码：diag 评估移到 busy/ready 门之前 → 必达 + lastDiag 持久字段。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:1">
+  <div style="padding:14px 16px;font-size:19px">WhatsApp</div>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:2">
+ <div style="width:458px;height:968px">
+  <header style="height:64px;display:flex;align-items:center;padding:0 20px"><div style="width:418px;height:28px"><div><h2 style="margin:0"><span><span><span><span style="font-size:19px">Ching</span></span></span></span></h2></div></div></header>
+  <div style="width:458px;height:904px">
+   <div style="width:442px;height:237px">
+    <div style="width:442px;height:157px">
+     <div style="width:120px;height:123px;margin:0 auto">
+      <div id="photo" style="width:120px;height:120px;border-radius:50%;background:#dfe3e5"></div>
+     </div>
+    </div>
+   </div>
+   <div id="menu"></div>
+  </div>
+ </div>
+</div>
+<script>
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-rail-img').src = PNG;
+document.querySelector('.wa-list-av').src = PNG;
+var titles = ['个人主页','账户','隐私','对话','通知','键盘快捷方式','帮助与反馈','退出'];
+var menu = document.getElementById('menu');
+titles.forEach(function (t, i) {
+  var b = document.createElement('button');
+  b.setAttribute('role', 'option');
+  b.style.cssText = 'display:block;width:442px;height:60px;background:none;border:none;padding:0;text-align:left';
+  var tx = document.createElement('div');
+  tx.style.cssText = 'font-size:17px;padding:20px 8px';
+  tx.textContent = t;
+  b.appendChild(tx); menu.appendChild(b);
+});
+var st = document.getElementById('wa-settings');
+var clicks = 0;
+document.getElementById('wa-profile-btn').addEventListener('click', function(){
+  clicks++;
+  if (clicks >= 6) {
+    // 第 6 次点击后设置页定格常开、左轨头像 img 摘除 → 就绪探针翻 false
+    st.style.display = 'block';
+    var im = document.getElementById('wa-rail-img');
+    if (im) im.remove();
+    return;
+  }
+  st.style.display = st.style.display === 'none' ? 'block' : 'none';
+});
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+</script>
+<script src="../overlay.js"></script>
+</body></html>
