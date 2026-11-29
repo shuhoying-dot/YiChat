@@ -1,0 +1,43 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0}</style></head><body>
+<!-- 仿真依据：whatsapp-20261129-124526 真机快照（Windows，窗口 1529×968）+ 用户截图。
+     个人号点左轨头像打开的是「设置主页」：全宽遮罩层里 458 宽抽屉，页眉只有
+     账号名（Ching）没有返回钮；照片 120 居中在卡片里；照片下方是带 48px 图标的
+     菜单行（个人主页/账户/隐私…）；整个设置页没有电话号码。
+     旧流程的坑：名字扫描会抓到第一行菜单标题；关页找页眉返回钮——页眉没钮。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="24" height="24" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:458px;height:100vh;background:#fff;z-index:1">
+  <div style="padding:10px 16px;font-size:19px">Chats</div>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Customer One</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2">
+  <div id="wa-drawer" style="width:458px;height:100vh;margin-left:64px;background:#fff;box-shadow:2px 0 8px rgba(0,0,0,.15)">
+    <header style="height:64px;display:flex;align-items:center;padding:0 24px"><span style="font-size:17px">Ching</span></header>
+    <div style="padding:8px 24px"><input type="text" placeholder="搜索" style="width:380px;height:36px"></div>
+    <div style="padding:20px 8px 8px">
+      <div id="wa-photo" style="width:120px;height:120px;border-radius:50%;margin:0 auto"></div>
+    </div>
+    <div class="wa-menu-row" style="display:flex;align-items:center;gap:16px;height:68px;padding:0 24px"><div style="width:48px;height:48px"><img class="wa-menu-ic" width="48" height="48" alt=""></div><div style="font-size:17px">Profile</div></div>
+    <div class="wa-menu-row" style="display:flex;align-items:center;gap:16px;height:68px;padding:0 24px"><div style="width:48px;height:48px"><img class="wa-menu-ic" width="48" height="48" alt=""></div><div style="font-size:17px">Account</div></div>
+    <div class="wa-menu-row" style="display:flex;align-items:center;gap:16px;height:68px;padding:0 24px"><div style="width:48px;height:48px"><img class="wa-menu-ic" width="48" height="48" alt=""></div><div style="font-size:17px">Privacy</div></div>
+  </div>
+</div>
+<script>
+var st = document.getElementById('wa-settings');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ st.style.display = st.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+if (location.search.indexOf('open=1') >= 0) st.style.display = 'block';
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-photo').style.backgroundImage = 'url(' + PNG + ')';
+document.getElementById('wa-rail-img').src = PNG;
+var ics = document.querySelectorAll('.wa-menu-ic'); for (var i = 0; i < ics.length; i++) ics[i].src = PNG;
+var avs = document.querySelectorAll('.wa-list-av'); for (var j = 0; j < avs.length; j++) avs[j].src = PNG;
+</script>
+<script src="../overlay.js"></script>
+</body></html>

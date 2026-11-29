@@ -2403,6 +2403,7 @@
   // 读不到就静默，绝不猜、绝不把别人的资料写成自己的。
   // 结构依据（真机快照）：TG telegram-20261123-162509；WA whatsapp-20261123-162659/162925/163046。
   // 2026-11-27 补：WA 商家版整页（whatsapp-20261127-223715）与 TG 现行头部（telegram-20261127-223715/223728）。
+  // 2026-11-29 补：WA Windows 宽窗商家整页（whatsapp-20261129-124526-2）与设置主页抽屉（whatsapp-20261129-124526）。
   var ycSelfSentKey = '';
   var ycSelfBusy = false;
   var ycSelfDone = false;      // 已成功拿到带名字的资料
@@ -2509,42 +2510,64 @@
   }
 
   // —— WhatsApp：类名混淆不可用，全靠几何 + 文本形状 ——
-  // 本人资料/设置面板在左列（宽 380–560、贴左），顶部有 100–140px 方形本人照片；
+  // 本人资料/设置面板是窄抽屉（宽约 360–620、不到半屏），顶部有 100–140px 方形本人照片；
   // 名字取照片下方第一段 ≥16px 文本，电话取面板内 +号码 形状文本。
   // 面板读不到时回退：左栏窄轨里带 img 的按钮是本人头像钮（只有头像、无名字）。
+  // 2026-11-29 Windows 实测教训（快照 whatsapp-20261129-124526）：旧版用绝对位置带
+  // （照片 left 56–560 / top 40–340、面板根 left ≤76）判抽屉，在 Windows 宽窗上整套
+  // 识别一次未触发（日志 644 次 rail-click 无一次 wa:cloaked）。位置带全部撤除，
+  // 改相对几何：照片须落在面板根横向范围内且位于其上部；媒体判定放宽到后代背景图
+  // （设置主页的头像背景挂在内层节点上，只看自身背景会漏）。
+  function ycWaPhotoMedia(el) {
+    if (el.tagName === 'IMG') return true;
+    if (el.querySelector('img, canvas')) return true;
+    var nodes = [el];
+    var desc = el.querySelectorAll('*');
+    for (var i = 0; i < desc.length && i < 24; i++) nodes.push(desc[i]);
+    for (var j = 0; j < nodes.length; j++) {
+      var bg = '';
+      try { bg = getComputedStyle(nodes[j]).backgroundImage || ''; } catch (e) {}
+      if (bg.indexOf('url(') === 0) return true;
+    }
+    return false;
+  }
   function ycWaPanel() {
     var all = document.querySelectorAll('div, section, span, img');
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
       var r = el.getBoundingClientRect();
       if (r.width < 100 || r.width > 140 || Math.abs(r.width - r.height) > 8) continue;
-      if (r.left < 56 || r.left > 560 || r.top < 40 || r.top > 340) continue;
-      var bg = '';
-      try { bg = getComputedStyle(el).backgroundImage || ''; } catch (e) {}
-      var hasMedia = !!el.querySelector('img, canvas') || el.tagName === 'IMG' || bg.indexOf('url(') === 0;
-      if (!hasMedia) continue;
+      if (!ycWaPhotoMedia(el)) continue;
       var p = el;
       var rootFound = null;
       for (var d = 0; d < 14 && p; d++) {
         var pr = p.getBoundingClientRect();
-        if (pr.width >= 380 && pr.width <= 560 && pr.left <= 76) rootFound = p;
+        if (pr.width >= 360 && pr.width <= 620 && pr.width < window.innerWidth * 0.5) rootFound = p;
         else if (rootFound) break;
         p = p.parentElement;
       }
-      if (rootFound) return { root: rootFound, photo: el };
+      if (!rootFound) continue;
+      var rr = rootFound.getBoundingClientRect();
+      if (r.left < rr.left - 8 || r.right > rr.right + 8) continue;
+      if (r.top < rr.top - 8 || r.top > rr.top + rr.height * 0.6) continue;
+      return { root: rootFound, photo: el };
     }
     return null;
   }
   // —— WhatsApp 商家版（SMB）：本人资料是整页而非左抽屉（结构依据 whatsapp-20261127-223715）——
   // 内容列约 726 宽、整页壳约 985 宽；个人版抽屉判据（380–560 宽面板）永远摸不到，
   // 旧版因此读不到、罩不住、关不掉，抓不到又不设标记 → 每次启动重试、每次停在主页。
-  // 判据：100–140 方形照片向上摸到 ≥900 宽的整页壳，途中 560–840 的最宽列作扫描根，
+  // 判据：100–140 方形照片向上摸到 ≥900 宽的整页壳，壳内最宽的一层作扫描根，
   // 再验照片在内容列左半内（资料页照片恒在列首；聊天图片在气泡里、列右居多）。
   // 2026-11-27 晚 Mac 实测教训（快照 whatsapp-20261127-232552＋overlay-diag 步进）：
   // 窗口 1049 宽时资料页在 420 宽聊天列表列右侧打开（壳 left≈420）、列表列与整页并存，
   // 初版三道位置判据（壳贴左 ≤80、照片在壳左 35% 内、列表不在场）在此布局下必然误杀——
   // 日志里 wa:rail-click 连点 6 次而 wa:biz-panel 一次未触发。故位置判据全部撤除，
   // 只留结构链（方形照片→内容列→整页壳）＋列左半校验；回归夹具 whatsapp-biz 专仿此布局。
+  // 2026-11-29 Windows 实测教训（快照 whatsapp-20261129-124526-2）：窗口 1529 宽时
+  // 内容列被拉宽到 1000（祖先链 1000→1417→1465），旧的内容列带宽 560–840 摸不到列，
+  // root 恒为 null、整页识别失败。故列宽不再用固定带：取壳内最宽的一层为列
+  // （560 起，上限壳宽−120 以排除壳自身的内衬层 1417/937）。
   function ycWaBizPanel() {
     var all = document.querySelectorAll('div, section, span, img');
     for (var i = 0; i < all.length; i++) {
@@ -2552,26 +2575,50 @@
       var r = el.getBoundingClientRect();
       if (r.width < 100 || r.width > 140 || Math.abs(r.width - r.height) > 8) continue;
       if (r.top < 40 || r.top > 420) continue;
-      var bg = '';
-      try { bg = getComputedStyle(el).backgroundImage || ''; } catch (e) {}
-      var hasMedia = !!el.querySelector('img, canvas') || el.tagName === 'IMG' || bg.indexOf('url(') === 0;
-      if (!hasMedia) continue;
-      var p = el, root = null, shell = null;
+      if (!ycWaPhotoMedia(el)) continue;
+      var p = el, shell = null;
       for (var d = 0; d < 16 && p; d++) {
         var pr = p.getBoundingClientRect();
         if (pr.width >= 900) {
           if (pr.width >= window.innerWidth - 8) break; // 到 html/body 层为止
-          shell = p; // 不停在内层 937：取最外层整页壳（985），关页找页眉返回钮要靠它
+          shell = p; // 不停在内层：取最外层整页壳，关页找页眉返回钮要靠它
         } else if (shell) break; // 壳链断了就停
-        if (pr.width >= 560 && pr.width <= 840) root = p;
         p = p.parentElement;
       }
-      if (!shell || !root) continue;
+      if (!shell) continue;
+      var sw = shell.getBoundingClientRect().width;
+      var root = null;
+      for (var q = el, d2 = 0; d2 < 16 && q && q !== shell; d2++) {
+        var qr = q.getBoundingClientRect();
+        if (qr.width >= 560 && qr.width <= sw - 120) root = q;
+        q = q.parentElement;
+      }
+      if (!root) continue;
       var rr = root.getBoundingClientRect();
       if (r.left > rr.left + rr.width * 0.5) continue;
       return { root: root, photo: el, shell: shell, fullPage: true };
     }
     return null;
+  }
+  // 菜单行判定：叶子若身处一行式菜单项（52–92 高、≥200 宽的行，行内另有
+  // 24–56 方形图标），它是菜单标题（如设置主页的「个人主页/账户/隐私」），
+  // 不是账号名——2026-11-29 Windows 设置主页实测会把第一行菜单标题当名字抓走。
+  function ycWaLeafInMenuRow(el, root) {
+    var n = el;
+    for (var d = 0; d < 5 && n && n !== root; d++) {
+      var nr = n.getBoundingClientRect();
+      if (nr.height >= 52 && nr.height <= 92 && nr.width >= 200) {
+        var sq = n.querySelectorAll('div, span, img, svg');
+        for (var j = 0; j < sq.length; j++) {
+          if (sq[j] === el || el.contains(sq[j])) continue;
+          var sr = sq[j].getBoundingClientRect();
+          if (sr.width >= 24 && sr.width <= 56 && Math.abs(sr.width - sr.height) <= 10) return true;
+        }
+        return false;
+      }
+      n = n.parentElement;
+    }
+    return false;
   }
   // 面板内文本扫描：电话取 +号码 形状；名字取 ≥16px 叶子文本。
   // nameBeside=false（个人版抽屉，已验）：名字须在照片下方；true（商家整页）：名字可在照片同行右侧。
@@ -2592,9 +2639,27 @@
       if (!name && r.top >= nameTop) {
         var fs = 0;
         try { fs = parseFloat(getComputedStyle(el).fontSize) || 0; } catch (e) {}
-        if (fs >= 16 && !/^\+/.test(t)) name = t;
+        if (fs >= 16 && !/^\+/.test(t) && !ycWaLeafInMenuRow(el, root)) name = t;
       }
       if (name && phone) break;
+    }
+    if (!name && !nameBeside) {
+      // 设置主页型抽屉（快照 whatsapp-20261129-124526）：账号名不在照片下方，
+      // 而是页眉标题本身；其页眉没有返回钮——资料抽屉的页眉有返回钮且标题是
+      // 栏目名（「个人主页」类），不走此路，不会误抓。
+      var hdr = root.querySelector('header');
+      if (hdr && !hdr.querySelector('button')) {
+        var hleaves = hdr.querySelectorAll('span, div, h1, h2, h3');
+        for (var h = 0; h < hleaves.length; h++) {
+          var hel = hleaves[h];
+          if (hel.children && hel.children.length) continue;
+          var ht = String(hel.textContent || '').trim();
+          if (!ht || ht.length > 80) continue;
+          var hfs = 0;
+          try { hfs = parseFloat(getComputedStyle(hel).fontSize) || 0; } catch (e) {}
+          if (hfs >= 16) { name = ht; break; }
+        }
+      }
     }
     return { name: name, phone: phone, avatarEl: photo };
   }
@@ -2813,6 +2878,12 @@
           var hdr = found.root.querySelector('header');
           var back = hdr ? hdr.querySelector('button') : null;
           if (back) ycRealClick(back);
+          else {
+            // 页眉无返回钮（设置主页型抽屉）：点左轨第一个钮（会话）切回列表
+            var railEl2 = document.querySelector('header');
+            var navBtn = railEl2 ? railEl2.querySelector('button') : null;
+            if (navBtn) ycRealClick(navBtn);
+          }
         }
         setTimeout(waUncloak, 350);
       }, Date.now() + 3200);

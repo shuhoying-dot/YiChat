@@ -66,8 +66,8 @@ window.require = function (name) {
 
 
 def suite_overlay(b):
-    def scenario(url, wait_s, end_check=None):
-        pg = b.new_page(viewport={'width': 1242, 'height': 864})
+    def scenario(url, wait_s, end_check=None, viewport=None):
+        pg = b.new_page(viewport=viewport or {'width': 1242, 'height': 864})
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:120]))
         pg.add_init_script(INIT)
@@ -110,6 +110,27 @@ def suite_overlay(b):
     sent, _, errs = scenario(base + '/whatsapp-biz/', 45,
                              "() => document.getElementById('wa-biz').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)")
     report('A9 WA 商家整页自动抓取', bool(named(sent)) and not errs, f'sends={len(sent)} errs={errs[:2]}')
+
+    # A10–A12 Windows 宽窗（1529×968）真机布局（快照 whatsapp-20261129-124526 / -2）：
+    # 商家整页内容列被拉宽到 1000（旧判据 560–840 摸不到）；个人号打开的是设置主页
+    # （页眉只有账号名、无返回钮，照片下方是带图标的菜单行，页内无电话）。
+    VP_WIN = {'width': 1529, 'height': 968}
+    sent, _, errs = scenario(base + '/whatsapp-win-biz/?open=1', 14, viewport=VP_WIN)
+    ok10 = any(x.get('payload', {}).get('name') == 'AXPM Services' and x.get('payload', {}).get('phone') for x in sent)
+    report('A10 WA 商家整页被动抓取（Windows 宽窗）', ok10 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
+    sent, _, errs = scenario(base + '/whatsapp-win-biz/', 45,
+                             "() => document.getElementById('wa-biz').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
+                             viewport=VP_WIN)
+    ok11 = any(x.get('payload', {}).get('name') == 'AXPM Services' and x.get('payload', {}).get('phone') for x in sent)
+    report('A11 WA 商家整页自动抓取（Windows 宽窗）', ok11 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
+    sent, _, errs = scenario(base + '/whatsapp-win-settings/', 45,
+                             "() => document.getElementById('wa-settings').style.display === 'none' && (window.__sent || []).some(x => x.ch === 'scrm:profile' && x.payload && x.payload.name)",
+                             viewport=VP_WIN)
+    ok12 = any(x.get('payload', {}).get('name') == 'Ching' for x in sent)
+    report('A12 WA 设置主页自动抓取（Windows）', ok12 and not errs,
+           f'sends={len(sent)} names={[x.get("payload", {}).get("name") for x in sent]} errs={errs[:2]}')
 
     # A5 每号一次标记：抓到后置标记，重载后不再自动打开
     pg = b.new_page(viewport={'width': 1242, 'height': 864})

@@ -2181,7 +2181,7 @@
 
     // 页脚
     var foot = mkEl('div', 'yc2-foot');
-    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.8.9'));
+    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.0'));
     wb.appendChild(foot);
 
     // 事件委托：卡片被反复重建也不会丢点击
