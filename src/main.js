@@ -375,7 +375,9 @@ ipcMain.handle('yichat:perf-metrics', (event) => {
 
 // ---- 页面结构快照落盘（2026-11-21，3.6.10）----
 // 设置页「导出页面结构快照」：渲染层从各会话 webview 取回 overlay 生成的脱敏结构树
-// （只含 tag/class/role/尺寸/存在性标记，无任何文本），这里只负责写 userData/snapshots/。
+// （只含 tag/class/role/尺寸/存在性标记，无任何文本；3.9.2 起 v=2 另含计算
+// backgroundImage 与相关 inline style 摘要，见 overlay buildSnapshot），
+// 这里只负责写 userData/snapshots/。
 // 文件名 <平台>-<yyyymmdd-hhmmss>.json；平台名做白名单清洗，防路径穿越。
 ipcMain.handle('yichat:save-snapshot', (event, payload) => {
   try {

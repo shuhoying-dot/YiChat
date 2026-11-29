@@ -550,10 +550,19 @@
     }
   }
 
-  // ================= 页面结构快照（3.6.10） =================
+  // ================= 页面结构快照（3.6.10；3.9.2 富化计算背景） =================
   // 为「真页面回归基线」铺路：把当前页面结构脱敏导出——只留 tag / class / role /
   // 几何尺寸 / 关键存在性标记（lexical、contenteditable、dir），严禁任何文本内容、
   // 输入值、href/src 原值（URL 只留 host+path 骨架）。宿主经 executeJavaScript 调用。
+  // 3.9.2 富化（v=2）：头像类元素常是纯 div 的 CSS 背景（含分层背景，计算值不以
+  // url( 开头），旧快照只记结构/尺寸，这块证据连着三轮靠反推。本版起对每个节点
+  // 补记计算 backgroundImage：非 none 才记（截断 200 字）；≥100px 近方形候选
+  // （头像候选池）连 none 也记，以便区分「真无图」与「没记」；inline style 里
+  // 含 background/url 的另记摘要（截断 120 字）。体积实测（探针，
+  // whatsapp-win-settings-real 夹具页 111 节点）：富化增量 1706B（bg 2 节点、
+  // st 12 节点——夹具全用 inline style 故 st 偏多）；真机 v1 快照基数
+  // 157–198KB（753–944 节点），按 bg ≤60 节点、st ≤40 节点的保守上限
+  // 估算增量 ≲19KB（约一成以内），不会爆量。
   function buildSnapshot() {
     var MAX_DEPTH = 24, MAX_NODES = 4000;  // 深度按真页面实测留余量（商务套件输入框在 15 层深处，14 会把关键区截在门外）
     var count = 0, truncated = false;
@@ -573,6 +582,15 @@
         var r = el.getBoundingClientRect();
         var w = Math.round(r.width), h = Math.round(r.height);
         if (w || h) node.g = w + 'x' + h;
+        // 3.9.2 富化：计算 backgroundImage（见函数头注释的两道体积门）
+        try {
+          var bgv = String(getComputedStyle(el).backgroundImage || '');
+          var sqCand = w >= 100 && h >= 100 && Math.abs(w - h) <= Math.max(10, Math.min(w, h) * 0.2);
+          if (bgv && bgv !== 'none') node.bg = bgv.slice(0, 200);
+          else if (sqCand) node.bg = bgv || 'none';
+          var sty = el.getAttribute && el.getAttribute('style');
+          if (sty && /background|url\(/i.test(sty)) node.st = String(sty).slice(0, 120);
+        } catch (e) {}
         var f = [];
         if (el.hasAttribute && el.hasAttribute('data-lexical-editor')) f.push('lex');
         var ce = el.getAttribute && el.getAttribute('contenteditable');
@@ -599,7 +617,7 @@
     var urlSkel = '';
     try { urlSkel = location.protocol + '//' + location.host + location.pathname; } catch (e) {}
     return {
-      kind: 'yichat-page-snapshot', v: 1,
+      kind: 'yichat-page-snapshot', v: 2,
       platform: profilePlatformKey || '',
       url: urlSkel,
       capturedAt: new Date().toISOString(),
@@ -2573,6 +2591,57 @@
     }
     return null;
   }
+  // —— 个人流程失败诊断（3.9.2 诊断版，纯只读、零行为变化）——
+  // 一轮 6 次重试耗尽仍未识别面板时，由底盘定时器调一次（每轮一次，
+  // ycWaPersonalDiagDone 在 ready-reset 时清零）。把最佳方形候选（与识别
+  // 同口径：100–140px、|宽-高|≤8）的前 3 个写进 selfDbg：rect、媒体门
+  // 结果 m=、自身 backgroundImage 计算值前 80 字（自身 none 时补记子树
+  // 第一个非 none 背景 sub: 前 60 字）、祖先链前 4 层尺寸。此前三轮
+  // 「夹具过、真机不过」的盲区正是计算样式从未被直接看到——有了这条，
+  // 下次只看日志就能判卡在媒体门、攀爬/位置门还是根本没有候选。
+  var ycWaPersonalDiagDone = false;
+  function ycWaPersonalDiag() {
+    try {
+      if (ycWaPersonalPanel()) return; // 此刻已能识别：迟到的渲染，不算失败
+      if (ycWaBizPanel()) return; // 商家整页：个人流程不适用，不写个人诊断
+      var all = document.querySelectorAll('div, section, span, img');
+      var cands = [];
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        var r = el.getBoundingClientRect();
+        if (r.width < 100 || r.width > 140 || Math.abs(r.width - r.height) > 8) continue;
+        cands.push({ el: el, r: r, skew: Math.abs(r.width - r.height), area: r.width * r.height });
+      }
+      cands.sort(function (a, b) { return (a.skew - b.skew) || (b.area - a.area); });
+      if (!cands.length) { ycSelfDbg('wa-personal:diag none'); return; }
+      var parts = [];
+      for (var j = 0; j < cands.length && j < 3; j++) {
+        var c = cands[j];
+        var ownBg = '';
+        try { ownBg = String(getComputedStyle(c.el).backgroundImage || ''); } catch (e) {}
+        var bgTxt = (ownBg && ownBg !== 'none') ? ownBg.slice(0, 80) : 'none';
+        if (bgTxt === 'none') {
+          try {
+            var desc = c.el.querySelectorAll('*');
+            for (var k = 0; k < desc.length; k++) {
+              var db = String(getComputedStyle(desc[k]).backgroundImage || '');
+              if (db && db !== 'none') { bgTxt = 'sub:' + db.slice(0, 60); break; }
+            }
+          } catch (e) {}
+        }
+        var chain = [];
+        var p = c.el.parentElement;
+        for (var d = 0; d < 4 && p; d++) {
+          var pr = p.getBoundingClientRect();
+          chain.push(Math.round(pr.width) + 'x' + Math.round(pr.height));
+          p = p.parentElement;
+        }
+        var media = ycWaPersonalMediaEl(c.el) ? 1 : 0;
+        parts.push(Math.round(c.r.width) + 'x' + Math.round(c.r.height) + ' m=' + media + ' bg=' + bgTxt + ' ^' + chain.join('^'));
+      }
+      ycSelfDbg('wa-personal:diag ' + parts.join(' | '));
+    } catch (e) {}
+  }
   // 菜单行判定：叶子若身处一行式菜单项（52–92 高、≥200 宽的行，行内另有
   // 24–56 方形图标），它是菜单标题（如设置主页的「个人主页/账户/隐私」），
   // 不是账号名——2026-11-29 Windows 设置主页实测会把第一行菜单标题当名字抓走。
@@ -3021,10 +3090,17 @@
       var fn = YC_SELF_AUTO[String(profilePlatformKey || '').toLowerCase()];
       if (!fn) return;
       var ready = ycSelfReady();
-      if (ready && !ycAutoWasReady) { ycAutoTries = 0; ycSelfDbg('ready-reset'); }
+      if (ready && !ycAutoWasReady) { ycAutoTries = 0; ycWaPersonalDiagDone = false; ycSelfDbg('ready-reset'); }
       ycAutoWasReady = ready;
       if (!ready) return;
-      if (ycAutoTries >= 6) return;
+      if (ycAutoTries >= 6) {
+        // 3.9.2：WA 一轮重试耗尽仍未抓到 → 个人流程写一条失败诊断（每轮一次）
+        if (String(profilePlatformKey || '').toLowerCase() === 'whatsapp' && !ycWaPersonalDiagDone) {
+          ycWaPersonalDiagDone = true;
+          ycWaPersonalDiag();
+        }
+        return;
+      }
       if (Date.now() - ycLastInputAt < 8000) return;
       ycAutoTries++;
       ycSelfDbg('try:' + String(profilePlatformKey || '') + '#' + ycAutoTries);
