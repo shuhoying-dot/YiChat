@@ -456,6 +456,13 @@ async function tts(entry, text, voice = 'alloy') {
   // 3.8.1（S11）：首跳模型用条目自带的（ttsModel 优先，其次条目 model）——原来写死
   // tts-1，非 OpenAI 官方端点先吃一次 404 才落对话式兜底，多一趟往返且日志难读
   const speechModel = String(entry.ttsModel || entry.model || '').trim() || 'tts-1';
+  // 3.9.7：音色归一——调用方可能传空、或传错体系的音色名（如聊天面板的
+  // MiMo 音色名落到 OpenAI 模型上）。标准 /audio/speech 只认 OpenAI 音色
+  // 集，非 MiMo 的 TTS 模型遇到集外音色回默认 alloy，别让整条合成陪葬；
+  // MiMo 对话式路径自有映射（见下方 MIMO_VOICES），不在此处动。
+  voice = String(voice || '').trim() || 'alloy';
+  const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
+  if (/tts/i.test(speechModel) && !/mimo/i.test(speechModel) && OPENAI_VOICES.indexOf(voice) < 0) voice = 'alloy';
   try {
     const res = await fetchTimeout(baseOf(entry) + '/audio/speech', {
       method: 'POST',

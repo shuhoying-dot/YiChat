@@ -626,6 +626,97 @@ def suite_workbench_new(b):
     pg.close()
 
 
+def suite_voice(b):
+    # —— 3.9.7 新增：设置页 TTS 音色选择 ——
+    # 应用原版合成调用不传 voice（llm 默认 alloy）。3.9.7：tweak 在 Key
+    # 下拉后注入音色 select（11 预置 + 克隆占位灰置），选择存 cq.ttsVoice，
+    # bundle 合成调用直读 cq 透传给 llmTts。本场景以 Proxy 桩替换
+    # window.scrm 捕获 llmTts 实参（演示模式无 scrm 时 bq 直接短路，
+    # 捕获不到——桩在页面脚本前注入，应用按桌面端路径走）。
+    dist_url = f'http://127.0.0.1:{PORT_DIST}/index.html'
+    SCRM_INIT = """
+    window.__ttsCalls = [];
+    window.scrm = new Proxy({}, { get: function (t, k) {
+      if (k === 'llmTts') return function (e, txt, v) { window.__ttsCalls.push({ model: e && e.model, voice: (v === undefined ? '__undef__' : v), text: txt }); return Promise.resolve({ ok: true, audioBase64: 'AAAA', mime: 'audio/mpeg' }); };
+      if (k === 'llmTestKey') return function () { return Promise.resolve({ ok: true, message: 'ok' }); };
+      return function () { return Promise.resolve(null); };
+    } });
+    """
+    pg = b.new_page(viewport={'width': 1242, 'height': 864})
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)[:140]))
+    pg.add_init_script(SCRM_INIT)
+    pg.goto(dist_url)
+    pg.wait_for_timeout(3500)
+    # 同 C5：加载后播种（演示模式启动会清账号键）
+    pg.evaluate("""() => { try {
+      localStorage.setItem('yichat-api-keys', JSON.stringify([{ id: 'k-tts', name: 'Xinyuan TTS', type: 'OpenAI', key: 'sk-x', baseUrl: 'https://yuangeluyou.com/v1', model: 'gpt-4o-mini-tts', status: 'ok' }]));
+      localStorage.setItem('cq', JSON.stringify({ tts: 'k-tts' }));
+    } catch (e) {} }""")
+    pg.click('[data-t="rail-settings"]')
+    pg.wait_for_timeout(1200)
+    pg.click('[data-t="set-menu-apikey"]')
+    info = None
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        pg.wait_for_timeout(600)
+        info = pg.evaluate("""() => { var s = document.getElementById('yc-tts-voice'); if (!s) return null;
+          return { n: s.options.length, val: s.value,
+                   cloneDisabled: s.options[s.options.length - 1].disabled,
+                   cloneVal: s.options[s.options.length - 1].value,
+                   groups: Array.from(s.querySelectorAll('optgroup')).map(g => g.label),
+                   keyLab: !!document.getElementById('yc-tts-key-lab'),
+                   voiceLab: !!document.getElementById('yc-tts-voice-lab'),
+                   audition: !!document.getElementById('yc-tts-audition'),
+                   cur: (document.getElementById('yc-tts-cur') || {}).textContent || '' }; }""")
+        if info:
+            break
+    ok_d1 = bool(info) and info['n'] == 12 and info['val'] == 'alloy' \
+        and info['cloneDisabled'] and info['cloneVal'] == '__clone__' \
+        and info['groups'] == ['预置音色', '我的声音'] \
+        and info['keyLab'] and info['voiceLab'] and info['audition'] \
+        and 'alloy' in info['cur']
+    report('D1 TTS 音色下拉注入（分组+双标签+试听钮+当前行、默认 alloy）', ok_d1 and not errs,
+           f'info={info} errs={errs[:2]}')
+    saved = None
+    calls = []
+    if info:
+        pg.select_option('#yc-tts-voice', 'nova')
+        pg.wait_for_timeout(300)
+        saved = pg.evaluate("() => { try { return JSON.parse(localStorage.getItem('cq') || '{}').ttsVoice || ''; } catch (e) { return ''; } }")
+        pg.fill('[data-t="tts-text"]', 'hello voice test')
+        pg.click('[data-t="tts-generate"]')
+        pg.wait_for_timeout(1200)
+        calls = pg.evaluate("() => window.__ttsCalls || []")
+        # 试听钮：固定测试句 + 当前音色（nova），不依赖文本框内容
+        pg.click('#yc-tts-audition')
+        pg.wait_for_timeout(1000)
+        calls = pg.evaluate("() => window.__ttsCalls || []")
+        # 切到翻译设置再切回：TTS 块重挂载后选择应保持 nova（cq 持久化）
+        pg.click('[data-t="set-menu-translate"]')
+        pg.wait_for_timeout(1200)
+        pg.click('[data-t="set-menu-apikey"]')
+        val2 = None
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            pg.wait_for_timeout(600)
+            val2 = pg.evaluate("() => { var s = document.getElementById('yc-tts-voice'); return s ? s.value : null; }")
+            if val2:
+                break
+    else:
+        val2 = None
+    gen_call = calls[-2] if len(calls) >= 2 else {}
+    aud_call = calls[-1] if calls else {}
+    cur2 = pg.evaluate("() => (document.getElementById('yc-tts-cur') || {}).textContent || ''") if info else ''
+    ok_d2 = saved == 'nova' and gen_call.get('voice') == 'nova' \
+        and gen_call.get('model') == 'gpt-4o-mini-tts' and gen_call.get('text') == 'hello voice test' \
+        and aud_call.get('voice') == 'nova' and '语音合成测试' in (aud_call.get('text') or '') \
+        and val2 == 'nova' and 'nova' in cur2
+    report('D2 TTS 音色落盘与透传（生成+试听均带 voice、重进保持、当前行同步）', ok_d2 and not errs,
+           f'saved={saved} gen={gen_call} aud={aud_call} reentry={val2} cur={cur2} errs={errs[:2]}')
+    pg.close()
+
+
 def suite_toggle(b):
     pg = b.new_page(viewport={'width': 560, 'height': 700})
     errs = []
@@ -732,6 +823,7 @@ def main():
             suite_toggle(b)
             suite_workbench(b)
             suite_workbench_new(b)
+            suite_voice(b)
             b.close()
     finally:
         for s in servers:

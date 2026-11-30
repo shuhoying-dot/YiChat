@@ -195,6 +195,15 @@
     '语音识别': 'Speech recognition',
     '看图': 'Vision',
     '语音合成': 'Text-to-speech',
+    '音色': 'Voice',
+    '中性·平衡': 'Neutral · balanced', '男声·温和': 'Male · gentle', '男声·抒情': 'Male · lyrical',
+    '女声·亲切': 'Female · warm', '男声·清晰': 'Male · clear', '男声·故事感': 'Male · storyteller',
+    '女声·活力': 'Female · lively', '男声·低沉': 'Male · deep', '女声·沉稳': 'Female · calm',
+    '女声·明亮': 'Female · bright', '男声·朗诵': 'Male · expressive',
+    '我的克隆声 · Ivy（明天接入）': 'My cloned voice · Ivy (coming soon)',
+    '合成 Key': 'TTS Key', '预置音色': 'Preset voices', '我的声音': 'My voice',
+    '试听这个音色': 'Hear this voice', '当前': 'Current',
+    '还没配语音合成': 'Text-to-speech is not configured yet', '语音合成失败': 'Speech synthesis failed',
     '未配置': 'Not configured',
     '未命名': 'Unnamed',
     '录入后自动检测连接': 'Connection is checked automatically after adding',
@@ -1513,7 +1522,19 @@
           return;
         }
         var finish = function (spoken) {
-          Promise.resolve(api.llmTts(tEntry, spoken, d.voice || '茉莉')).then(function (r) {
+          // 3.9.7：解析到的合成条目是非 MiMo 的 TTS 模型（OpenAI 体系）时，
+          // 聊天面板带来的 MiMo 音色名不适用，改用设置页选定的音色
+          // （cq.ttsVoice，未选回 alloy；与 llm.js 的音色归一互为兜底）
+          var effVoice = d.voice || '茉莉';
+          try {
+            var tModel = String((tEntry && (tEntry.ttsModel || tEntry.model)) || '');
+            if (/tts/i.test(tModel) && !/mimo/i.test(tModel)) {
+              var cqVoice = '';
+              try { cqVoice = JSON.parse(localStorage.getItem('cq') || '{}').ttsVoice || ''; } catch (e2) {}
+              effVoice = cqVoice || 'alloy';
+            }
+          } catch (e) {}
+          Promise.resolve(api.llmTts(tEntry, spoken, effVoice)).then(function (r) {
             if (r && r.ok) bumpUsage('t');
             el.send('yichat:tts-res', {
               reqId: d.reqId, ok: !!(r && r.ok), spoken: spoken,
@@ -2377,7 +2398,7 @@
 
     // 页脚
     var foot = mkEl('div', 'yc2-foot');
-    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.6'));
+    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.7'));
     wb.appendChild(foot);
 
     // 事件委托：卡片被反复重建也不会丢点击
@@ -4599,6 +4620,167 @@
   }
   setInterval(ensureSettingsClose, 1000);
   ensureSettingsClose();
+
+  // —— 设置页「文本转语音」音色选择（3.9.7，用户定版设计）：应用原版只选
+  // Key、音色写死 alloy。按用户过的设计稿落地四样（不搬应用自己的 DOM
+  // 节点，只加我们自己的元素与样式，心跳里持续校准，应用重渲染冲掉也
+  // 能自愈）：①字段标签——Key 下拉与音色下拉上方各一个小标签，不再靠猜；
+  // ②音色下拉分组——optgroup「预置音色」11 个 OpenAI 音色（中文标注）、
+  // 「我的声音」里灰置克隆声 Ivy 占位（Kling 适配落地后点亮，value 是
+  // 占位符、永不发出）；③「试听这个音色」钮——用固定测试句按当前 Key＋
+  // 音色直接合成播放，不动文本框；④行末「当前：Key 名 · 音色」小字，
+  // 选错当场可见。选择存 cq.ttsVoice（与应用默认指定同仓、随备份走）；
+  // 设置页合成调用（bundle 直读 cq）与聊天语音发送（bindTts 的 OpenAI
+  // 路径）都读它，全局生效。语言切换按 data-lang 标记重建。
+  var TTS_VOICE_OPTS = [
+    ['alloy', '中性·平衡'], ['ash', '男声·温和'], ['ballad', '男声·抒情'],
+    ['coral', '女声·亲切'], ['echo', '男声·清晰'], ['fable', '男声·故事感'],
+    ['nova', '女声·活力'], ['onyx', '男声·低沉'], ['sage', '女声·沉稳'],
+    ['shimmer', '女声·明亮'], ['verse', '男声·朗诵']
+  ];
+  function ycTtsVoiceStored() {
+    try { var v = JSON.parse(localStorage.getItem('cq') || '{}').ttsVoice; return v ? String(v) : ''; } catch (e) { return ''; }
+  }
+  function ycTtsSelectedEntry() {
+    try {
+      var id = '';
+      try { id = JSON.parse(localStorage.getItem('cq') || '{}').tts || ''; } catch (e) {}
+      var list = apiKeyList();
+      for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    } catch (e) {}
+    return ttsEntry();
+  }
+  var ycAuditionBusy = false;
+  function ycTtsAudition() {
+    if (ycAuditionBusy) return;
+    var api = llmApi();
+    var entry = ycTtsSelectedEntry();
+    if (!api || typeof api.llmTts !== 'function' || !entry) {
+      toast('🔑 ' + L('还没配语音合成'), true);
+      return;
+    }
+    ycAuditionBusy = true;
+    var sample = curLang() === 'en' ? 'Hello, this is a YiChat text-to-speech test.' : '你好，这是译聊 YiChat 的语音合成测试。';
+    Promise.resolve(api.llmTts(entry, sample, ycTtsVoiceStored() || 'alloy')).then(function (r) {
+      ycAuditionBusy = false;
+      if (r && r.ok && r.audioBase64) {
+        try { new Audio('data:' + (r.mime || 'audio/mpeg') + ';base64,' + r.audioBase64).play().catch(function () {}); } catch (e) {}
+      } else {
+        toast('❌ ' + ((r && (r.text || r.message)) || L('语音合成失败')), true);
+      }
+    }).catch(function () { ycAuditionBusy = false; });
+  }
+  function ensureTtsVoice() {
+    try {
+      var keySel = document.querySelector('[data-t="tts-key-select"]');
+      var sel = document.getElementById('yc-tts-voice');
+      if (!keySel || !keySel.parentElement) {
+        ['yc-tts-voice', 'yc-tts-key-lab', 'yc-tts-voice-lab', 'yc-tts-audition', 'yc-tts-cur'].forEach(function (id) {
+          var n = document.getElementById(id);
+          if (n && n.parentNode) n.parentNode.removeChild(n);
+        });
+        return;
+      }
+      var row = keySel.parentElement;
+      var lang = curLang();
+      // 行样式：给标签留出上方空间（应用重渲染会冲掉行内样式，心跳重应用）
+      row.style.position = 'relative';
+      row.style.paddingTop = '22px';
+      // 区块分隔：小标题上方加分隔线，与 Key 表格分开
+      var panel = row.parentElement;
+      if (panel) {
+        var sub = panel.querySelector('.set-sub-title');
+        if (sub) { sub.style.borderTop = '1px solid rgba(0,0,0,.08)'; sub.style.paddingTop = '18px'; }
+      }
+      function mkLabel(id, text) {
+        var lab = document.getElementById(id);
+        if (!lab) {
+          lab = document.createElement('span');
+          lab.id = id;
+          lab.style.cssText = 'position:absolute;top:0;font-size:12.5px;color:rgba(0,0,0,.65);white-space:nowrap;pointer-events:none;';
+          row.appendChild(lab);
+        }
+        if (lab.textContent !== text) lab.textContent = text;
+        return lab;
+      }
+      var keyLab = mkLabel('yc-tts-key-lab', L('合成 Key'));
+      keyLab.style.left = keySel.offsetLeft + 'px';
+      // —— 音色 select（带分组）——
+      if (!sel || sel.parentElement !== row || sel.getAttribute('data-lang') !== lang) {
+        if (sel && sel.parentNode) sel.parentNode.removeChild(sel);
+        sel = document.createElement('select');
+        sel.id = 'yc-tts-voice';
+        sel.className = 'yc-tts-voice-sel';
+        sel.setAttribute('data-lang', lang);
+        sel.title = L('音色');
+        sel.style.cssText = 'height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 8px;font-size:14px;background:#fff;color:rgba(0,0,0,.88);max-width:240px;flex:none;';
+        var g1 = document.createElement('optgroup');
+        g1.label = L('预置音色');
+        TTS_VOICE_OPTS.forEach(function (pair) {
+          var op = document.createElement('option');
+          op.value = pair[0];
+          op.textContent = L(pair[1]) + ' · ' + pair[0];
+          g1.appendChild(op);
+        });
+        sel.appendChild(g1);
+        var g2 = document.createElement('optgroup');
+        g2.label = L('我的声音');
+        var cloneOp = document.createElement('option');
+        cloneOp.value = '__clone__';
+        cloneOp.disabled = true;
+        cloneOp.textContent = L('我的克隆声 · Ivy（明天接入）');
+        g2.appendChild(cloneOp);
+        sel.appendChild(g2);
+        sel.value = ycTtsVoiceStored() || 'alloy';
+        sel.addEventListener('change', function () {
+          try {
+            var cq = {};
+            try { cq = JSON.parse(localStorage.getItem('cq') || '{}'); } catch (e) {}
+            cq.ttsVoice = sel.value;
+            localStorage.setItem('cq', JSON.stringify(cq));
+          } catch (e) {}
+        });
+        row.insertBefore(sel, keySel.nextSibling);
+      }
+      var cur = ycTtsVoiceStored() || 'alloy';
+      if (sel.value !== cur && document.activeElement !== sel) sel.value = cur;
+      var voiceLab = mkLabel('yc-tts-voice-lab', L('音色'));
+      voiceLab.style.left = sel.offsetLeft + 'px';
+      // —— 试听钮：放在「生成语音」之后 ——
+      var genBtn = row.querySelector('[data-t="tts-generate"]');
+      var aud = document.getElementById('yc-tts-audition');
+      if (genBtn && (!aud || aud.parentElement !== row)) {
+        if (aud && aud.parentNode) aud.parentNode.removeChild(aud);
+        aud = document.createElement('button');
+        aud.id = 'yc-tts-audition';
+        aud.type = 'button';
+        aud.textContent = L('试听这个音色');
+        aud.style.cssText = 'height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 14px;font-size:14px;background:#fff;color:rgba(0,0,0,.88);cursor:pointer;flex:none;';
+        aud.addEventListener('click', ycTtsAudition);
+        row.insertBefore(aud, genBtn.nextSibling);
+      }
+      // —— 当前组合小字：行后一行 ——
+      var curLine = document.getElementById('yc-tts-cur');
+      if (!curLine || curLine.parentElement !== panel) {
+        if (curLine && curLine.parentNode) curLine.parentNode.removeChild(curLine);
+        curLine = document.createElement('div');
+        curLine.id = 'yc-tts-cur';
+        curLine.style.cssText = 'font-size:12px;color:rgba(0,0,0,.45);margin:2px 0 6px;';
+        panel.insertBefore(curLine, row.nextSibling);
+      }
+      var keyName = '';
+      try {
+        var e2 = ycTtsSelectedEntry();
+        keyName = (e2 && e2.name) || '';
+      } catch (e) {}
+      var voiceText = '';
+      if (sel.selectedIndex >= 0) voiceText = sel.options[sel.selectedIndex].textContent;
+      var curText = L('当前') + (lang === 'en' ? ': ' : '：') + keyName + (keyName ? ' · ' : '') + voiceText;
+      if (curLine.textContent !== curText) curLine.textContent = curText;
+    } catch (e) {}
+  }
+  setInterval(ensureTtsVoice, 1000);
+  ensureTtsVoice();
 // —— Ctrl+K 命令面板（2026-11-02）：平台 / 快捷入口 / 未读会话 / 话术（面板在 DOM 时）——
   var palState = { items: [], active: 0 };
   function palCollect(q) {
