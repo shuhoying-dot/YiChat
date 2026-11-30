@@ -517,6 +517,26 @@ def suite_overlay_new(b):
            f'pay={pay25} flat_step={any(str(x).startswith("wa-biz:scan flat") for x in steps25)} errs={errs25[:2]}')
     pg.close()
 
+    # —— 3.9.6 新增两场景（真机证据：overlay-diag-c81980d4.log 全天 133 次
+    # sent:named + 快照 whatsapp-20261130-222311 对方联系人信息抽屉）——
+    # A26 对方抽屉被动误抓：联系人信息抽屉开着（方形照片+459 抽屉根，
+    # 几何与本人资料抽屉无异），被动读绝不能把对方姓名/电话当本人发出。
+    # 对 3.9.5 代码必失败（panel 命中 → Foreign Name + 电话整包发送）。
+    snap, errs = probe(base + '/whatsapp-win-contact/', 20, plat='whatsapp', viewport=VP_WIN)
+    names26 = [x['payload'].get('name') for x in named_of(snap)]
+    phones26 = [x['payload'].get('phone') for x in snap['sent'] if x.get('ch') == 'scrm:profile' and x.get('payload', {}).get('phone')]
+    ok26 = 'Foreign Name' not in names26 and not phones26 and has_step(snap, 'wa-personal:foreign-panel')
+    report('A26 对方联系人抽屉不得误抓（被动读拒绝+留痕）', ok26 and not errs,
+           f'names={names26} phones={phones26} foreign_step={has_step(snap, "wa-personal:foreign-panel")} errs={errs[:2]}')
+
+    # A27 先本人后对方：本人设置抽屉先抓到 Ching，9 秒后换成对方抽屉，
+    # 对方姓名绝不能覆盖已抓到的本人资料（面板拒绝 + 发送层同名冲突拦截）。
+    snap, errs = probe(base + '/whatsapp-win-contact/?selfirst=1', 34, plat='whatsapp', viewport=VP_WIN)
+    names27 = [x['payload'].get('name') for x in named_of(snap)]
+    ok27 = 'Ching' in names27 and 'Foreign Name' not in names27
+    report('A27 抓到本人后对方抽屉不得改名覆盖', ok27 and not errs,
+           f'names={names27} errs={errs[:2]}')
+
 
 def suite_workbench_new(b):
     # —— 手填资料落盘（3.9.4，保留）与平台键唯一事实源（3.9.5 改写 C5）——

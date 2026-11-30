@@ -2435,6 +2435,7 @@
   var ycSelfBusy = false;
   var ycSelfDone = false;      // 已成功拿到带名字的资料
   var ycSelfNamedSent = false; // 已回过带名字的资料（之后忽略仅头像的回退结果）
+  var ycSelfSentName = '';     // 本页会话已发送的本人名（3.9.6 冲突拦截用）
   var ycSelfLastTryKey = '';
   var ycLastInputAt = Date.now();
   try {
@@ -2513,10 +2514,15 @@
   function ycSelfSend(p) {
     if (!p || (!p.name && !p.phone && !p.avatarUrl)) return;
     if (!p.name && ycSelfNamedSent) return; // 已有带名字的资料，别让小头像回退覆盖
+    // 3.9.6 发送层兜底：同一页会话内本人名不可能变——已发过带名资料后，
+    // 任何「换了个名字」的带名发送一律拦截（对方抽屉万一漏过面板判据，
+    // 也改不动卡片）。跨页会话的纠名不受影响：变量随页加载重置，
+    // 3.9.3 的 v2 标记重跑纠名走的正是新会话首发。
+    if (p.name && ycSelfSentName && p.name !== ycSelfSentName) { ycSelfDbg('send:name-conflict'); return; }
     var key = (p.name || '') + '|' + (p.phone || '') + '|' + (p.avatarUrl ? p.avatarUrl.length + ':' + p.avatarUrl.slice(0, 48) : '');
     if (key === ycSelfSentKey) return;
     ycSelfSentKey = key;
-    if (p.name) { ycSelfDone = true; ycSelfNamedSent = true; ycSelfSetFlag(); }
+    if (p.name) { ycSelfDone = true; ycSelfNamedSent = true; ycSelfSentName = p.name; ycSelfSetFlag(); }
     ycSelfDbg('sent:' + (p.name ? 'named' : 'avatar-only'));
     try { ipc.sendToHost('scrm:profile', { self: true, name: p.name || '', phone: p.phone || '', avatarUrl: p.avatarUrl || '' }); } catch (e) {}
   }
@@ -2639,6 +2645,31 @@
     }
     return null;
   }
+  // —— 对方抽屉拒绝（3.9.6）：纯几何识别分不清本人资料抽屉与「联系人
+  // 信息」抽屉（真机快照 whatsapp-20261130-222311：对方抽屉同样 459 宽、
+  // 120 方形照片，旧识别全命中 → 把对方姓名当本人发送，真机日志
+  // overlay-diag-c81980d4 全天 sent:named 133 次）。对方抽屉有两个本人
+  // 面板绝不存在的负锚点（同快照实据；本人侧据 whatsapp-20261129-132636-2
+  // 与全部既有夹具）：① 静音通知 role=switch；② 照片下方的通话瓦片钮
+  // （76x72 级小钮、非页眉内、非照片簇本身）。电话叶子不作判据：旧式
+  // 本人资料面板会显示自己号码（夹具 whatsapp/ 实据），会误杀。
+  var ycForeignLoggedRoot = null;
+  function ycWaPersonalForeign(root, photo) {
+    try { if (root.querySelector('[role="switch"]')) return true; } catch (e) {}
+    var btns = [];
+    try { btns = root.querySelectorAll('button'); } catch (e) {}
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      if (b === photo || b.contains(photo) || photo.contains(b)) continue;
+      var inHdr = false;
+      var n = b;
+      while (n && n !== root) { if (n.tagName === 'HEADER') { inHdr = true; break; } n = n.parentElement; }
+      if (inHdr) continue;
+      var br = b.getBoundingClientRect();
+      if (br.width >= 40 && br.width <= 200 && br.height >= 40 && br.height <= 120) return true;
+    }
+    return false;
+  }
   function ycWaPersonalPanel() {
     var all = document.querySelectorAll('div, section, span, img');
     for (var i = 0; i < all.length; i++) {
@@ -2669,6 +2700,10 @@
       var rr = root.getBoundingClientRect();
       if (r.left < rr.left - 8 || r.right > rr.right + 8) continue;
       if (r.top < rr.top - 8 || r.top > rr.top + rr.height * 0.6) continue;
+      if (ycWaPersonalForeign(root, el)) {
+        if (ycForeignLoggedRoot !== root) { ycForeignLoggedRoot = root; ycSelfDbg('wa-personal:foreign-panel'); }
+        continue;
+      }
       return { root: root, photo: el, mediaEl: mediaEl };
     }
     return null;

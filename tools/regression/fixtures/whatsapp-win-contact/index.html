@@ -1,0 +1,97 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:sans-serif;margin:0} div,span,header,h2{box-sizing:border-box}</style></head><body>
+<!-- 仿真依据：whatsapp-20261130-222311 真机快照（Windows 1529×968）＋
+     overlay-diag-c81980d4.log（2026-11-30 全天 133 次 sent:named）。
+     用户点开某联系人对话后打开其「联系人信息」抽屉：右侧 459 宽抽屉 →
+     内容 section 449x1559（可滚动长页）→ 照片簇 130x132>132x132>120x123>
+     button 120x120>svg；照片下方大字姓名（24px）+ 电话叶子（+1 形）+
+     76x72 通话瓦片钮 ×2 + role=switch 静音开关；无 role=option 行。
+     旧个人版识别纯几何（方形照片+抽屉根）对此全命中，把对方姓名/电话
+     当本人资料发送（wa-personal:panel → sent:named）。
+     ?selfirst=1：先开本人设置抽屉（Ching，role=option 菜单行、无电话、
+     无 switch），9 秒后关掉并换成对方抽屉——验已抓本人后对方资料
+     绝不能改名覆盖。 -->
+<header style="position:fixed;left:0;top:0;width:64px;height:100vh;background:#f0f2f5;z-index:3">
+  <button id="wa-chats-btn" style="width:40px;height:40px">💬</button>
+  <button style="width:40px;height:40px">📞</button>
+  <div style="position:absolute;bottom:8px;left:12px">
+    <button style="width:40px;height:40px">⚙</button>
+    <button id="wa-profile-btn" style="width:40px;height:40px"><img id="wa-rail-img" width="36" height="36" alt=""></button>
+  </div>
+</header>
+<div id="wa-list" style="position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:1">
+  <header style="height:64px;display:flex;align-items:center;padding:0 16px"><span style="font-size:19px">WhatsApp</span><button style="width:40px;height:40px">＋</button><button style="width:40px;height:40px">⋮</button></header>
+  <div style="display:flex;gap:12px;padding:10px 16px;align-items:center"><img class="wa-list-av" width="48" height="48" alt=""><div><div style="font-size:16px">Foreign Name</div><div style="font-size:13px;color:#667781">hello</div></div></div>
+</div>
+<div id="wa-chat" style="position:fixed;left:523px;top:0;width:1006px;height:100vh;background:#efeae2;z-index:0">
+  <header style="height:64px;display:flex;align-items:center;padding:0 16px;background:#f0f2f5"><img class="wa-list-av" width="40" height="40" alt=""><span style="font-size:16px;margin-left:12px">Foreign Name</span></header>
+  <div style="padding:24px"><div style="background:#fff;border-radius:8px;padding:8px 12px;width:300px;font-size:14px">hi there</div></div>
+</div>
+<div id="wa-contact" style="position:fixed;right:0;top:0;width:459px;height:100vh;background:#fff;z-index:2">
+ <div style="width:459px;height:968px">
+  <div style="width:459px;height:904px">
+   <section style="width:449px;height:1559px;margin:0 auto">
+    <div style="width:449px;height:374px;padding-top:28px">
+     <div style="width:130px;height:132px;margin:0 auto">
+      <div style="width:132px;height:132px">
+       <div style="width:120px;height:123px;margin:0 auto">
+        <button style="width:120px;height:120px;border-radius:50%;border:none;padding:0;background:#dfe5e7"><svg width="120" height="120"><circle cx="60" cy="60" r="58" fill="#cfd8dc"/></svg></button>
+       </div>
+      </div>
+     </div>
+     <div style="text-align:center;margin-top:16px"><span style="font-size:24px">Foreign Name</span></div>
+     <div style="text-align:center;margin-top:6px"><span style="font-size:17px;color:#667781">+1 555-010-2233</span></div>
+     <div style="display:flex;gap:12px;justify-content:center;margin-top:20px">
+      <button style="width:76px;height:72px">音频</button>
+      <button style="width:76px;height:72px">视频</button>
+     </div>
+    </div>
+    <div style="width:449px;padding:14px 24px;display:flex;justify-content:space-between;align-items:center">
+     <span style="font-size:16px">静音通知</span><span role="switch" style="display:inline-block;width:40px;height:24px;border-radius:12px;background:#ccc"></span>
+    </div>
+    <div style="width:449px;padding:14px 24px"><div style="font-size:13px;color:#667781">关于</div><div style="font-size:16px">Busy</div></div>
+    <button style="width:389px;height:24px;margin:10px 24px">查看全部</button>
+   </section>
+  </div>
+ </div>
+</div>
+<div id="wa-settings" style="display:none;position:fixed;left:64px;top:0;width:459px;height:100vh;background:#fff;z-index:2">
+ <div style="width:458px;height:968px">
+  <div style="width:458px;height:968px;position:relative">
+   <header style="height:64px;display:flex;align-items:center;padding:0 20px"><div style="width:418px;height:28px"><div><h2 style="margin:0"><span><span><span><span style="font-size:19px">Ching</span></span></span></span></h2></div></div></header>
+   <div style="width:458px;height:904px">
+    <div role="listbox" style="width:458px;height:832px">
+     <div style="width:442px;height:157px;margin:0 auto;position:relative">
+      <div id="self-photo" style="width:120px;height:120px;border-radius:50%;margin:18px auto 0"></div>
+     </div>
+     <div id="menu" style="width:442px;margin:0 auto"></div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+<script>
+var PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIAQMAAAD+wSzIAAAABlBMVEX///+/v7+jQ3Y5AAAADklEQVQI12P4AIX8EAgALgAD/aNpbtEAAAAASUVORK5CYII=';
+document.getElementById('wa-rail-img').src = PNG;
+var avs = document.querySelectorAll('.wa-list-av'); for (var i = 0; i < avs.length; i++) avs[i].src = PNG;
+document.getElementById('self-photo').style.backgroundImage = 'linear-gradient(rgba(0,0,0,0.05), rgba(0,0,0,0.05)), url(' + PNG + ')';
+var titles = ['个人主页','账户','隐私','对话'];
+var menu = document.getElementById('menu');
+titles.forEach(function (t) {
+  var b = document.createElement('button');
+  b.setAttribute('role', 'option');
+  b.style.cssText = 'display:block;width:442px;height:68px;background:none;border:none;padding:0;text-align:left;font-size:17px';
+  b.textContent = t;
+  menu.appendChild(b);
+});
+var st = document.getElementById('wa-settings');
+var ct = document.getElementById('wa-contact');
+document.getElementById('wa-profile-btn').addEventListener('click', function(){ st.style.display = st.style.display === 'none' ? 'block' : 'none'; });
+document.getElementById('wa-chats-btn').addEventListener('click', function(){ st.style.display = 'none'; });
+if (/selfirst=1/.test(location.search)) {
+  ct.style.display = 'none';
+  st.style.display = 'block';
+  setTimeout(function(){ st.style.display = 'none'; ct.style.display = 'block'; }, 9000);
+}
+</script>
+<script src="../overlay.js"></script>
+</body></html>
