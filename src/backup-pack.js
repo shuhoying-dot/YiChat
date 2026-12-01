@@ -141,10 +141,16 @@ function walkFiles(root, base, acc) {
 // partitionsDir 下每个子目录是一个账号 partition；返回 zip 条目表
 // [{ name: 'partitions/<dir>/<rel>', file }] 与 partition 名单。
 function collectPartitionEntries(partitionsDir) {
+  // 3.9.10：文件在此处就读进内存并逐个容错——单个文件读不到（被占用/
+  // 损坏）只记进 skipped 跳过，绝不让整个导出失败。3.9.9 时读取发生在
+  // zipWrite 里，运行中进程锁着的 Cookies（EBUSY）一抛就全盘失败；
+  // 现在导出改在重启后、会话创建前采集（见 main.js 的待导出标记），
+  // 锁已释放，这里是第二道防线。返回的 entries 恒带 data、不带 file。
   const entries = [];
   const parts = [];
+  const skipped = [];
   let dirs = [];
-  try { dirs = fs.readdirSync(partitionsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return { entries, parts }; }
+  try { dirs = fs.readdirSync(partitionsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return { entries, parts, skipped }; }
   for (const dir of dirs.sort()) {
     const acc = [];
     for (const inc of PARTITION_INCLUDE) {
@@ -155,12 +161,16 @@ function collectPartitionEntries(partitionsDir) {
       if (st.isDirectory()) walkFiles(p, inc, acc);
       else if (st.isFile() && !SKIP_FILE.test(inc)) acc.push({ rel: inc, full: p });
     }
-    if (acc.length) {
-      parts.push(dir);
-      for (const f of acc) entries.push({ name: 'partitions/' + dir + '/' + f.rel, file: f.full });
+    let got = 0;
+    for (const f of acc) {
+      try {
+        entries.push({ name: 'partitions/' + dir + '/' + f.rel, data: fs.readFileSync(f.full) });
+        got++;
+      } catch (e) { skipped.push(dir + '/' + f.rel); }
     }
+    if (got) parts.push(dir);
   }
-  return { entries, parts };
+  return { entries, parts, skipped };
 }
 // 把 zip 中的 partitions/<dir>/... 解到 stagingDir/<dir>/...，返回名单
 function extractPartitions(buf, list, stagingDir) {

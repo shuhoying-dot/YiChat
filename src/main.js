@@ -402,13 +402,13 @@ ipcMain.handle('yichat:save-snapshot', (event, payload) => {
   } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
 });
 
-// ---- 配置备份导出/恢复（2026-11-23，3.8.9；3.9.9 加账号登录态）----
+// ---- 配置备份导出/恢复（2026-11-23，3.8.9；3.9.9 曾加登录态，3.9.10 收回）----
 // 渲染层把配置（localStorage 的明文视图，api-keys 经 vault shim 已解密）拼成
-// JSON 交过来；主进程再把各账号 partition 的登录态目录（白名单，见
-// backup-pack.js）一并打成 ZIP——换机导入后账号有机会免扫码直接上线
-// （平台是否承认移植的登录态由平台决定，不保证）。旧版 .json 备份仍可导入。
-// 恢复登录态不能覆盖正在用的 partition：导入时先解到暂存区，渲染层写完
-// 配置后调 apply-backup-partitions 落标记并重启，启动最先把暂存区换入。
+// JSON 交过来，主进程直写 .json 文件。备份只含 API 配置（用户定版），不含
+// 账号与登录态。导入仍兼容 3.9.9 的 ZIP 包（backup-pack.js 解包）：若包里
+// 带 partition 登录态，恢复时先解到暂存区，渲染层写完配置后调
+// apply-backup-partitions 落标记并重启，启动最先把暂存区换入（不能覆盖
+// 正在用的 partition）。
 const BK_STAGING = '.partition-restore-staging';
 const BK_MARKER = 'partition-restore-pending.json';
 let bkPendingParts = null; // 本次导入已暂存的 partition 名单（待确认恢复）
@@ -423,6 +423,10 @@ function bkApplyPendingRestore() {
     fs.rmSync(marker, { force: true });
   } catch (e) {}
 }
+// 导出（3.9.10 起）：只备 API 配置（渲染层拼好的 JSON），直写 .json
+// 文件，不碰 partition——没有文件锁问题、不需要重启。3.9.9 曾导出含
+// 登录态的 ZIP，真机被 Windows EBUSY 挡下后用户拍板只备 API 信息；
+// 导入侧仍兼容 ZIP（见 import-backup），只是不再产出。
 ipcMain.handle('yichat:export-backup', async (event, payload) => {
   try {
     assertTrusted(event, 'yichat:export-backup');
@@ -432,20 +436,11 @@ ipcMain.handle('yichat:export-backup', async (event, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    const def = 'yichat-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.zip';
-    const r = await dialog.showSaveDialog(win, { title: '导出 YiChat 备份（含账号登录态）', defaultPath: def, filters: [{ name: 'YiChat 备份', extensions: ['zip'] }] });
+    const def = 'yichat-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.json';
+    const r = await dialog.showSaveDialog(win, { title: '导出 YiChat 备份（API 配置）', defaultPath: def, filters: [{ name: 'YiChat 备份', extensions: ['json'] }] });
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
-    // 先把各 partition 的存储刷盘再打包，降低拷到半截状态的概率
-    const { entries, parts } = backupPack.collectPartitionEntries(bkPartitionsDir());
-    for (const dir of parts) {
-      try {
-        const ses = session.fromPartition('persist:' + dir);
-        if (ses && typeof ses.flushStorageData === 'function') await Promise.race([Promise.resolve(ses.flushStorageData()), new Promise((res2) => setTimeout(res2, 1500))]);
-      } catch (e) {}
-    }
-    const fresh = backupPack.collectPartitionEntries(bkPartitionsDir());
-    const out = backupPack.zipWrite([{ name: 'backup.json', data: Buffer.from(json, 'utf8') }, ...fresh.entries], r.filePath);
-    return { ok: true, name: require('path').basename(r.filePath), partitions: fresh.parts.length, bytes: out.bytes };
+    fs.writeFileSync(r.filePath, json, 'utf8');
+    return { ok: true, name: require('path').basename(r.filePath), bytes: Buffer.byteLength(json, 'utf8') };
   } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
 });
 ipcMain.handle('yichat:import-backup', async (event) => {
