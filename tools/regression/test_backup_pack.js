@@ -37,6 +37,18 @@ const names = entries.map((e) => e.name);
 ok('收集：白名单内文件入包', names.includes('partitions/wa-acc1/IndexedDB/https_web.whatsapp.com_0.indexeddb.leveldb/000003.log') && names.includes('partitions/tg-acc2/Local Storage/leveldb/000007.ldb'), names.length + ' files');
 ok('收集：Cache/Service Worker/LOCK 不入包', !names.some((n) => n.includes('Cache') || n.includes('Service Worker') || n.endsWith('/LOCK')), '');
 
+// 3.9.10 容错：单个文件读失败（模拟 EBUSY 被锁）只跳过并记录，其余照常收集
+const origRead = fs.readFileSync;
+fs.readFileSync = function (p, ...rest) {
+  if (String(p).endsWith(path.join('tg-acc2', 'Local Storage', 'leveldb', '000007.ldb'))) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; }
+  return origRead.call(fs, p, ...rest);
+};
+let tol = null, tolThrew = false;
+try { tol = bp.collectPartitionEntries(partsDir); } catch (e) { tolThrew = true; }
+fs.readFileSync = origRead;
+ok('容错：单文件被锁不中断收集', !tolThrew && !!tol && tol.skipped.includes('tg-acc2/Local Storage/leveldb/000007.ldb'), tolThrew ? 'threw' : ('skipped=' + (tol ? tol.skipped.join(',') : '')));
+ok('容错：其余文件照常收集、partition 仍计数', !!tol && tol.entries.some((e) => e.name.includes('wa-acc1')) && tol.parts.includes('tg-acc2') && tol.entries.every((e) => Buffer.isBuffer(e.data)), '');
+
 const zipPath = path.join(tmp, 'out.zip');
 const json = JSON.stringify({ app: 'YiChat', kind: 'yichat-config-backup', data: { 'yichat-api-keys': '[]' } });
 const res = bp.zipWrite([{ name: 'backup.json', data: Buffer.from(json, 'utf8') }, ...entries], zipPath);
