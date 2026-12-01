@@ -95,7 +95,7 @@
     '左侧没有这个平台：': 'No such platform on the left: ',
     '这个入口在当前版本里没有': 'This entry is not available in this version',
     '最新': 'Latest', '译文': 'Trans', '截图': 'Shot', '搜记录': 'Search', '未读': 'Unread',
-    '平台状态': 'Platforms', '已验证': 'Verified', '未验证': 'Unverified', '数据备份': 'Data backup', '导出备份': 'Export', '恢复备份': 'Restore', '已导出': 'Exported', '项配置': 'settings', '已取消导出': 'Export canceled', '已取消恢复': 'Restore canceled', '导出失败': 'Export failed', '读取备份失败': 'Could not read backup', '这不是 YiChat 的备份文件': 'Not a YiChat backup file', '将用备份覆盖当前配置': 'This will overwrite current settings with the backup', '项': 'items', '确定恢复吗？': 'Restore now?', '确认恢复': 'Restore', '取消': 'Cancel', '恢复完成，正在重新加载…': 'Restored. Reloading…', 'Key · 账号 · 设置': 'Keys · accounts · settings', '导出一个文件，含全部 Key、账号与设置；换电脑或重装时导入即可恢复。此文件等于钥匙串，请妥善保管。': 'One file with all keys, accounts and settings. Import it on a new PC or after a reinstall. Treat it like a keychain — keep it safe.', 'Key · API 配置': 'Keys · API settings', '导出一个文件，只含 API Key、功能默认指定与音色设置；账号不在备份内，换电脑或重装后重新扫码登录即可。此文件等于钥匙串，请妥善保管。': 'One file with only your API keys, feature key assignments and voice settings. Accounts are not included — sign in again by QR scan on the new PC. Treat it like a keychain — keep it safe.', 'Key 与账号登录态': 'Keys & account logins', '账号登录态': 'account login states', '，含账号登录态，恢复后软件会重启': ', includes account login states — the app will restart after restore', '恢复完成，正在重启…': 'Restored. Restarting…', '登录态恢复失败': 'Login-state restore failed', '导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。': 'One file with your API keys, feature key assignments, voice settings and account login states. After importing on a new PC, accounts may come back online without a QR scan (the platform may still ask you to verify again). Treat it like a keychain — keep it safe.', '导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；导出时软件会重启一次以便完整打包登录态。换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。': 'One file with your API keys, feature key assignments, voice settings and account login states. The app restarts once during export so login states can be packed completely. After importing on a new PC, accounts may come back online without a QR scan (the platform may still ask you to verify again). Treat it like a keychain — keep it safe.', '未读待办': 'Unread', '快捷入口': 'Shortcuts', '今日翻译': 'Translations today',
+    '平台状态': 'Platforms', '已验证': 'Verified', '未验证': 'Unverified', '数据备份': 'Data backup', '导出备份': 'Export', '恢复备份': 'Restore', '已导出': 'Exported', '项配置': 'settings', '已取消导出': 'Export canceled', '已取消恢复': 'Restore canceled', '导出失败': 'Export failed', '读取备份失败': 'Could not read backup', '这不是 YiChat 的备份文件': 'Not a YiChat backup file', '将用备份覆盖当前配置': 'This will overwrite current settings with the backup', '项': 'items', '确定恢复吗？': 'Restore now?', '确认恢复': 'Restore', '取消': 'Cancel', '恢复完成，正在重新加载…': 'Restored. Reloading…', 'Key · 账号 · 设置': 'Keys · accounts · settings', '导出一个文件，含全部 Key、账号与设置；换电脑或重装时导入即可恢复。此文件等于钥匙串，请妥善保管。': 'One file with all keys, accounts and settings. Import it on a new PC or after a reinstall. Treat it like a keychain — keep it safe.', 'Key · API 配置': 'Keys · API settings', '导出一个文件，只含 API Key、功能默认指定与音色设置；账号不在备份内，换电脑或重装后重新扫码登录即可。此文件等于钥匙串，请妥善保管。': 'One file with only your API keys, feature key assignments and voice settings. Accounts are not included — sign in again by QR scan on the new PC. Treat it like a keychain — keep it safe.', 'Key 与账号登录态': 'Keys & account logins', '账号登录态': 'account login states', '，含账号登录态，恢复后软件会重启': ', includes account login states — the app will restart after restore', '恢复完成，正在重启…': 'Restored. Restarting…', '登录态恢复失败': 'Login-state restore failed', '导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。': 'One file with your API keys, feature key assignments, voice settings and account login states. After importing on a new PC, accounts may come back online without a QR scan (the platform may still ask you to verify again). Treat it like a keychain — keep it safe.', '未读待办': 'Unread', '快捷入口': 'Shortcuts', '今日翻译': 'Translations today',
     '快捷键速查': 'Shortcuts', '缩放平台页面': 'Zoom platform pages', '重置缩放 100%': 'Reset zoom to 100%',
     '会话置于顶部 / 恢复': 'Pin session to top / restore', '收起 / 展开该条译文': 'Collapse or expand a translation',
     '近 7 天': 'Last 7 days', '今日': 'today',
@@ -2140,17 +2140,16 @@
   // 读写都走正常 Storage API：yichat-api-keys 经 vault shim 读时解密、写时
   // 加密，故备份是明文视图、可跨机恢复；平台登录态在各自分区里，不在备份
   // 范围，恢复也不动它。
-  // 备份范围（用户 2026-12-01 最终定版）：只备 API 重要信息——Key 条目、
-  // 功能默认指定、音色与自定义音色（cq）。账号与登录态一概不进备份
-  // （3.9.9 曾做含登录态的 ZIP 备份，真机导出被 Windows 文件锁 EBUSY
-  // 挡下后用户拍板放弃这条路，3.9.10 起导出回到纯配置 JSON 直写）。
-  // 恢复只碰范围内键，绝不删改目标机范围外的数据（旧版恢复会清掉
-  // 备份里没有的同范围键，范围收窄后若不改，恢复一次就会抹掉目标机
-  // 的其它配置）。注：导入仍兼容 3.9.9 格式的 .zip（含登录态的旧包
-  // 若存在可正常恢复），只是不再产出那种包。
+  // 3.9.9：配置范围收窄（用户定）：Key 条目、功能默认指定、音色与自定义
+  // 音色（cq），加账号记录（yichat_accounts_*，只是名称/分区映射等元数据，
+  // 恢复登录态时靠它把账号与 partition 对上号）。翻译通道等其它设置不进
+  // 备份。恢复只碰范围内键，绝不删改目标机范围外的数据（旧版恢复会清掉
+  // 备份里没有的同范围键，范围收窄后若不改，恢复一次就会抹掉目标机的
+  // 其它配置）。账号登录态本体不在 localStorage 里，由主进程把各账号
+  // partition 目录一并打进 ZIP（见 main.js / backup-pack.js）。
   var YC_BACKUP_KEYS = { 'yichat-api-keys': 1, 'yichat-default-key': 1, 'cq': 1 };
   function ycIsBackupKey(k) {
-    return !!k && !!YC_BACKUP_KEYS[k];
+    return !!k && (!!YC_BACKUP_KEYS[k] || k.indexOf('yichat_accounts_') === 0);
   }
   function ycCollectBackup() {
     var data = {};
@@ -2175,7 +2174,7 @@
     var json = JSON.stringify(payload, null, 1);
     if (window.yichat && window.yichat.exportBackup) {
       window.yichat.exportBackup(json).then(function (r) {
-        if (r && r.ok) ycBackupStatus(L('已导出') + ' ' + n + ' ' + L('项配置') + (r.name ? '：' + r.name : ''));
+        if (r && r.ok) ycBackupStatus(L('已导出') + ' ' + n + ' ' + L('项配置') + (r.partitions ? ' + ' + r.partitions + ' ' + L('账号登录态') : '') + (r.name ? '：' + r.name : ''));
         else if (r && r.canceled) ycBackupStatus(L('已取消导出'));
         else ycBackupStatus(L('导出失败') + '：' + ((r && r.message) || ''), true);
       }, function () { ycBackupStatus(L('导出失败'), true); });
@@ -2449,10 +2448,10 @@
     var bc = mkEl('div', 'yc3-card yc3-backup-card');
     var bcH = mkEl('div', 'yc3-card-h');
     bcH.appendChild(mkEl('b', '', L('数据备份')));
-    bcH.appendChild(mkEl('span', 'yc3-card-s', L('Key · API 配置')));
+    bcH.appendChild(mkEl('span', 'yc3-card-s', L('Key 与账号登录态')));
     bc.appendChild(bcH);
     var bcB = mkEl('div', 'yc3-backup');
-    bcB.appendChild(mkEl('div', 'yc3-backup-note', L('导出一个文件，只含 API Key、功能默认指定与音色设置；账号不在备份内，换电脑或重装后重新扫码登录即可。此文件等于钥匙串，请妥善保管。')));
+    bcB.appendChild(mkEl('div', 'yc3-backup-note', L('导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。')));
     var bcRow = mkEl('div', 'yc3-backup-row');
     var bExp = mkEl('button', 'yc3-keys-btn', L('导出备份')); bExp.setAttribute('data-act', 'backup-export'); bExp.setAttribute('data-yc', '1');
     var bImp = mkEl('button', 'yc3-keys-btn', L('恢复备份')); bImp.setAttribute('data-act', 'backup-import'); bImp.setAttribute('data-yc', '1');
@@ -2467,7 +2466,7 @@
 
     // 页脚
     var foot = mkEl('div', 'yc2-foot');
-    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.10'));
+    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.9'));
     wb.appendChild(foot);
 
     // 事件委托：卡片被反复重建也不会丢点击

@@ -952,27 +952,25 @@ def suite_workbench(b):
       localStorage.setItem('other-app-key', 'KEEPME');
     }""")
     bk = pg.evaluate("() => window.__ycBackupTest ? window.__ycBackupTest.collect() : null")
-    # 3.9.10（用户最终定版）：备份只含 API 重要信息＝Key 三键
-    # （yichat-api-keys / yichat-default-key / cq）；账号记录、翻译通道等
-    # 其它设置与外键一律不进备份。
+    # 3.9.9：备份配置范围＝Key 三键（yichat-api-keys / yichat-default-key /
+    # cq）＋账号记录（yichat_accounts_*，登录态映射元数据）；翻译通道等
+    # 其它设置与外键不进备份。登录态本体由主进程打包 partition 目录，
+    # 不经 localStorage（见 backup-pack 单测）。
     ok_collect = bool(bk) and bk.get('kind') == 'yichat-config-backup' \
         and 'yichat-api-keys' in bk['data'] and 'cq' in bk['data'] \
-        and 'yichat_accounts_telegram' not in bk['data'] \
+        and 'yichat_accounts_telegram' in bk['data'] \
         and 'yichat_trans_config' not in bk['data'] and 'other-app-key' not in bk['data']
     report('C1 工作台/备份卡/冷启动文案/验证徽标',
            bool(r['wb']) and bool(r['backup_card']) and '连接' in (r['sess_text'] or '') and r['ver_ok'] >= 2 and r['ver_no'] >= 1,
            f"wb={r['wb']} sess='{r['sess_text']}' chips ok={r['ver_ok']} no={r['ver_no']}")
-    report('C2 备份收集（3.9.10：只备 Key 三键，账号记录不进备份）', ok_collect,
+    report('C2 备份收集（3.9.9：Key 三键+账号记录、其它设置不进备份）', ok_collect,
            f"keys={sorted(bk['data'].keys()) if bk else None}")
-    # 恢复语义：范围内键按文件还原、范围内多余键清除；范围外键一律不动
-    # （yichat-junk / other-app-key / 本机账号记录），且旧备份文件里混入的
-    # 账号记录键必须被忽略（不覆盖本机账号）。
-    bk['data']['yichat_accounts_telegram'] = '[{"id":"FROM-BACKUP"}]'
+    # 恢复语义：范围内键按文件还原（含账号记录）、范围内多余键清除、
+    # 范围外键（yichat-junk / other-app-key）一律不动。
     pg.evaluate("""(bk) => {
       localStorage.setItem('yichat-api-keys', 'CORRUPTED');
       localStorage.setItem('yichat-junk', 'STRAY');
       localStorage.setItem('yichat-default-key', 'OLD-SCOPE-KEY');
-      localStorage.setItem('yichat_accounts_telegram', 'LOCAL-ACC');
       window.yichat = { importBackup: () => Promise.resolve({ ok: true, text: JSON.stringify(bk) }) };
     }""", bk)
     pg.click('.yc3-backup-card [data-act="backup-import"]')
@@ -987,9 +985,9 @@ def suite_workbench(b):
     scope_extra = pg.evaluate("() => localStorage.getItem('yichat-default-key')")
     wb2 = pg.evaluate("() => !!document.getElementById('yc-wb')")
     ok_restore = bool(confirm) and bool(restored) and 'SECRET1' in restored and stray == 'STRAY' \
-        and other == 'KEEPME' and accounts == 'LOCAL-ACC' and scope_extra is None and bool(wb2)
-    report('C3 备份恢复（范围内还原+清多余/范围外与本机账号记录不动）', ok_restore,
-           f'restored={str(restored)[:40]} stray_kept={stray} accounts_untouched={accounts == "LOCAL-ACC"} scope_extra_gone={scope_extra is None} other={other}')
+        and other == 'KEEPME' and bool(accounts) and 'a1' in accounts and scope_extra is None and bool(wb2)
+    report('C3 备份恢复（范围内还原+清多余/范围外不动/重载正常）', ok_restore,
+           f'restored={str(restored)[:40]} stray_kept={stray} accounts={bool(accounts) and "a1" in accounts} scope_extra_gone={scope_extra is None} other={other}')
     report('C4 全程零页面错误', not errs, f'errs={errs[:3]}')
     pg.close()
 
