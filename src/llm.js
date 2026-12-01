@@ -47,6 +47,19 @@ function baseOf(entry) {
   return raw.replace(/\/+$/, '');
 }
 
+// 3.9.8：ElevenLabs 按接口地址识别（不用条目类型，换中转/换服务商只改地址）。
+// 它的合成路径与 Key 头都与 OpenAI 兼容形状不同，单走一条方言分支。
+function isElevenLabsEntry(entry) {
+  try { return new URL(String((entry && entry.baseUrl) || '')).hostname.toLowerCase() === 'api.elevenlabs.io'; } catch (e) { return false; }
+}
+const EL_PRESET_VOICES = {
+  Rachel: '21m00Tcm4TlvDq8ikWAM', Adam: 'pNInz6obpgDQGcFmaJgB',
+  Bella: 'EXAVITQu4vr4xnSDxMaL', Antoni: 'ErXwobaYiN019PkySvjV',
+  Elli: 'MF3mGyEYCl7XYWbV9V6O', Josh: 'TxGEqnHWrfWFTfGW9XjX',
+  Arnold: 'VR6AewLTigWG4xSOukaG', Sam: 'yoZ06aMxZJJ28mfd3POQ',
+};
+const EL_DEFAULT_VOICE = '21m00Tcm4TlvDq8ikWAM'; // Rachel
+
 function modelOf(entry) {
   return (entry.model || DEFAULT_MODEL[entry.type] || 'gpt-4o-mini').trim();
 }
@@ -319,6 +332,15 @@ async function testKey(entry) {
       if (res.status === 400 || res.status === 403) return { ok: false, message: 'Key 无效或无权限' };
       return { ok: false, message: `${humanHttp(res.status, '')}` };
     }
+    if (isElevenLabsEntry(entry)) {
+      // ElevenLabs 没有 /models：用音色列表校验 Key（要带 voices 读取权限）
+      const res = await fetchTimeout(baseOf(entry) + '/voices', {
+        headers: { 'xi-api-key': key },
+      });
+      if (res.ok) return { ok: true, message: '连接成功，Key 有效' };
+      if (res.status === 401) return { ok: false, message: 'Key 无效或权限不足（401）——ElevenLabs 的 Key 要带音色读取权限' };
+      return { ok: false, message: `${humanHttp(res.status, '')}` };
+    }
     // OpenAI / DeepSeek / 自定义：OpenAI 兼容，GET /models 即可校验
     const res = await fetchTimeout(baseOf(entry) + '/models', {
       headers: { Authorization: 'Bearer ' + key },
@@ -456,13 +478,40 @@ async function tts(entry, text, voice = 'alloy') {
   // 3.8.1（S11）：首跳模型用条目自带的（ttsModel 优先，其次条目 model）——原来写死
   // tts-1，非 OpenAI 官方端点先吃一次 404 才落对话式兜底，多一趟往返且日志难读
   const speechModel = String(entry.ttsModel || entry.model || '').trim() || 'tts-1';
+  voice = String(voice || '').trim();
+  // 3.9.8：ElevenLabs 方言分支（按地址识别）。voice 可以是预置音色名
+  // （Rachel 等）、在任何平台克隆好的 voice_id（设置页「自定义音色」填入），
+  // 或聊天面板下发的 id；其余体系的名字（OpenAI/MiMo 音色名）回默认预置。
+  if (isElevenLabsEntry(entry)) {
+    let vid = EL_PRESET_VOICES[voice] || '';
+    if (!vid && /^[A-Za-z0-9_-]{10,}$/.test(voice)) vid = voice;
+    if (!vid) vid = EL_DEFAULT_VOICE;
+    const elModel = /eleven/i.test(speechModel) ? speechModel : 'eleven_multilingual_v2';
+    try {
+      const res = await fetchTimeout(baseOf(entry) + '/text-to-speech/' + encodeURIComponent(vid), {
+        method: 'POST',
+        headers: { 'xi-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify({ text: t.slice(0, 2000), model_id: elModel }),
+      }, 60000);
+      if (!res.ok) {
+        if (res.status === 401) return { ok: false, message: 'Key 无效或权限不足（401）——ElevenLabs 的 Key 要带语音合成权限' };
+        const b = await res.text().catch(() => '');
+        return { ok: false, message: `ElevenLabs 合成失败（HTTP ${res.status}）：${b.slice(0, 160)}` };
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      return { ok: true, audioBase64: buf.toString('base64'), mime: 'audio/mpeg' };
+    } catch (e) {
+      return { ok: false, message: errMessage(e) };
+    }
+  }
   // 3.9.7：音色归一——调用方可能传空、或传错体系的音色名（如聊天面板的
-  // MiMo 音色名落到 OpenAI 模型上）。标准 /audio/speech 只认 OpenAI 音色
-  // 集，非 MiMo 的 TTS 模型遇到集外音色回默认 alloy，别让整条合成陪葬；
-  // MiMo 对话式路径自有映射（见下方 MIMO_VOICES），不在此处动。
-  voice = String(voice || '').trim() || 'alloy';
-  const OPENAI_VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
-  if (/tts/i.test(speechModel) && !/mimo/i.test(speechModel) && OPENAI_VOICES.indexOf(voice) < 0) voice = 'alloy';
+  // MiMo 音色名落到 OpenAI 模型上）。3.9.8 起只挡已知的 MiMo 名单（最
+  // 现实的串台事故），其余字符串原样透传——「自定义音色」填的值可能是
+  // 中转站自家的音色 id，填错由服务商报错、当场可见；MiMo 对话式路径
+  // 自有映射（见下方 MIMO_VOICES），不在此处动。
+  voice = voice || 'alloy';
+  const MIMO_NAMES = ['茉莉', '冰糖', '苏打', '白桦', 'Mia', 'Chloe', 'Milo', 'Dean'];
+  if (/tts/i.test(speechModel) && !/mimo/i.test(speechModel) && MIMO_NAMES.indexOf(voice) >= 0) voice = 'alloy';
   try {
     const res = await fetchTimeout(baseOf(entry) + '/audio/speech', {
       method: 'POST',

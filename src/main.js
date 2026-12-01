@@ -26,9 +26,12 @@ try {
   });
 } catch (e) {}
 const path = require('path');
+const fs = require('fs');
 const { getAdapter, connectAdapter, disconnectAdapter, getAdapterStatus, listAdapters } = require('./adapters');
 // 大模型真实请求（主进程 Node fetch，无 CORS 限制；Key 不记日志）
 const llm = require('./llm');
+// 备份包：配置 JSON + 账号 partition 登录态打包/解包（3.9.9，纯 Node 可单测）
+const backupPack = require('./backup-pack');
 
 // ---- IPC 来源校验（2026-11-01）----
 // 只有应用自己的渲染层（打包后 file://，开发时 localhost）能调用敏感通道。
@@ -399,9 +402,27 @@ ipcMain.handle('yichat:save-snapshot', (event, payload) => {
   } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
 });
 
-// ---- 配置备份导出/恢复（2026-11-23，3.8.9）----
-// 渲染层把全部配置（localStorage 的明文视图，api-keys 经 vault shim 已解密）拼成 JSON，
-// 这里只负责弹保存/打开对话框并读写文件；恢复时把文件内容交回渲染层校验后写回。
+// ---- 配置备份导出/恢复（2026-11-23，3.8.9；3.9.9 加账号登录态）----
+// 渲染层把配置（localStorage 的明文视图，api-keys 经 vault shim 已解密）拼成
+// JSON 交过来；主进程再把各账号 partition 的登录态目录（白名单，见
+// backup-pack.js）一并打成 ZIP——换机导入后账号有机会免扫码直接上线
+// （平台是否承认移植的登录态由平台决定，不保证）。旧版 .json 备份仍可导入。
+// 恢复登录态不能覆盖正在用的 partition：导入时先解到暂存区，渲染层写完
+// 配置后调 apply-backup-partitions 落标记并重启，启动最先把暂存区换入。
+const BK_STAGING = '.partition-restore-staging';
+const BK_MARKER = 'partition-restore-pending.json';
+let bkPendingParts = null; // 本次导入已暂存的 partition 名单（待确认恢复）
+function bkPartitionsDir() { return path.join(app.getPath('userData'), 'Partitions'); }
+function bkApplyPendingRestore() {
+  try {
+    const ud = app.getPath('userData');
+    const marker = path.join(ud, BK_MARKER);
+    if (!fs.existsSync(marker)) return;
+    const parts = JSON.parse(fs.readFileSync(marker, 'utf8')).parts || [];
+    backupPack.applyStagedPartitions(bkPartitionsDir(), path.join(ud, BK_STAGING), parts);
+    fs.rmSync(marker, { force: true });
+  } catch (e) {}
+}
 ipcMain.handle('yichat:export-backup', async (event, payload) => {
   try {
     assertTrusted(event, 'yichat:export-backup');
@@ -411,11 +432,20 @@ ipcMain.handle('yichat:export-backup', async (event, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const d = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    const def = 'yichat-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.json';
-    const r = await dialog.showSaveDialog(win, { title: '导出 YiChat 配置备份', defaultPath: def, filters: [{ name: 'YiChat 备份', extensions: ['json'] }] });
+    const def = 'yichat-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.zip';
+    const r = await dialog.showSaveDialog(win, { title: '导出 YiChat 备份（含账号登录态）', defaultPath: def, filters: [{ name: 'YiChat 备份', extensions: ['zip'] }] });
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
-    require('fs').writeFileSync(r.filePath, json, 'utf8');
-    return { ok: true, name: require('path').basename(r.filePath) };
+    // 先把各 partition 的存储刷盘再打包，降低拷到半截状态的概率
+    const { entries, parts } = backupPack.collectPartitionEntries(bkPartitionsDir());
+    for (const dir of parts) {
+      try {
+        const ses = session.fromPartition('persist:' + dir);
+        if (ses && typeof ses.flushStorageData === 'function') await Promise.race([Promise.resolve(ses.flushStorageData()), new Promise((res2) => setTimeout(res2, 1500))]);
+      } catch (e) {}
+    }
+    const fresh = backupPack.collectPartitionEntries(bkPartitionsDir());
+    const out = backupPack.zipWrite([{ name: 'backup.json', data: Buffer.from(json, 'utf8') }, ...fresh.entries], r.filePath);
+    return { ok: true, name: require('path').basename(r.filePath), partitions: fresh.parts.length, bytes: out.bytes };
   } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
 });
 ipcMain.handle('yichat:import-backup', async (event) => {
@@ -423,11 +453,34 @@ ipcMain.handle('yichat:import-backup', async (event) => {
     assertTrusted(event, 'yichat:import-backup');
     const { dialog } = require('electron');
     const win = BrowserWindow.fromWebContents(event.sender);
-    const r = await dialog.showOpenDialog(win, { title: '选择 YiChat 配置备份', properties: ['openFile'], filters: [{ name: 'YiChat 备份', extensions: ['json'] }] });
+    const r = await dialog.showOpenDialog(win, { title: '选择 YiChat 备份', properties: ['openFile'], filters: [{ name: 'YiChat 备份', extensions: ['zip', 'json'] }] });
     if (r.canceled || !r.filePaths || !r.filePaths[0]) return { ok: false, canceled: true };
-    const text = require('fs').readFileSync(r.filePaths[0], 'utf8');
-    if (text.length > 16 * 1024 * 1024) return { ok: false, message: '文件过大，不是备份文件' };
-    return { ok: true, text };
+    const buf = require('fs').readFileSync(r.filePaths[0]);
+    const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4B && buf[2] === 0x03 && buf[3] === 0x04;
+    if (!isZip) {
+      const text = buf.toString('utf8');
+      if (text.length > 16 * 1024 * 1024) return { ok: false, message: '文件过大，不是备份文件' };
+      bkPendingParts = null;
+      return { ok: true, text, hasPartitions: false };
+    }
+    const list = backupPack.zipReadList(buf);
+    const bj = list.find((e) => e.name === 'backup.json');
+    if (!bj) return { ok: false, message: '备份包里没有配置数据' };
+    const text = backupPack.zipExtractEntry(buf, bj).toString('utf8');
+    const staging = path.join(app.getPath('userData'), BK_STAGING);
+    fs.rmSync(staging, { recursive: true, force: true });
+    bkPendingParts = backupPack.extractPartitions(buf, list, staging);
+    return { ok: true, text, hasPartitions: bkPendingParts.length > 0, partitions: bkPendingParts.length };
+  } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
+});
+ipcMain.handle('yichat:apply-backup-partitions', async (event) => {
+  try {
+    assertTrusted(event, 'yichat:apply-backup-partitions');
+    if (!bkPendingParts || !bkPendingParts.length) return { ok: false, message: '没有待恢复的登录态' };
+    fs.writeFileSync(path.join(app.getPath('userData'), BK_MARKER), JSON.stringify({ parts: bkPendingParts }), 'utf8');
+    bkPendingParts = null;
+    setTimeout(() => { try { app.relaunch(); app.exit(0); } catch (e) {} }, 350);
+    return { ok: true };
   } catch (e) { return { ok: false, message: String((e && e.message) || e) }; }
 });
 
@@ -1276,6 +1329,8 @@ ipcMain.handle('app:install-update', async () => {
 });
 
 app.whenReady().then(() => {
+  // 备份恢复的登录态要在任何窗口/会话创建前换入（3.9.9）
+  bkApplyPendingRestore();
   // 默认 session 早于 session-created 事件，这里补一次
   try { session.defaultSession.setUserAgent(cleanUA(session.defaultSession.getUserAgent())); } catch (e) {}
   // 用户明确要求：去掉窗口顶部 File / Edit / View / Window 原生菜单栏

@@ -537,6 +537,37 @@ def suite_overlay_new(b):
     report('A27 抓到本人后对方抽屉不得改名覆盖', ok27 and not errs,
            f'names={names27} errs={errs[:2]}')
 
+    # A28 商家页标签锚定整链（3.9.9，真机 overlay-diag-2d736c9b 定案）：
+    # 894×698 窄窗下几何门是数学空集（壳须 ≥900 且 <视口−8），旧代码在
+    # 本夹具复现真机签名（只 sent:avatar-only、六次 rail-click、无任何
+    # wa-biz 步）；标签锚定通道必须成立：panel-label → scan flat →
+    # named 发送（名/电话与夹具一致）→ 整页自关。
+    pg = b.new_page(viewport={'width': 894, 'height': 698})
+    errs28 = []
+    pg.on('pageerror', lambda e: errs28.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.goto(base + '/whatsappbiz-narrow-label/')
+    set_plat(pg, 'whatsappbiz')
+    ok28, pay28, steps28 = False, None, []
+    deadline = time.time() + 55
+    while time.time() < deadline:
+        pg.wait_for_timeout(800)
+        st28 = pg.evaluate("""() => {
+          var s = (window.__sent || []).filter(x => x.ch === 'scrm:profile' && x.payload && x.payload.name === 'AXPM Services');
+          return { pay: s.length ? s[s.length - 1].payload : null,
+                   closed: document.getElementById('wa-biz').style.display === 'none',
+                   steps: window.__ycSelfDbg ? window.__ycSelfDbg.steps : [] }; }""")
+        pay28, steps28 = st28['pay'], st28['steps']
+        ok28 = bool(pay28) and st28['closed']
+        if ok28:
+            break
+    ok28 = ok28 and bool(pay28) and pay28.get('phone') == '+85291234567' \
+        and any(str(x).startswith('wa-biz:panel-label') for x in steps28) \
+        and any(str(x).startswith('wa-biz:scan flat') for x in steps28)
+    report('A28 商家页标签锚定整链（窄窗几何空集→标签识别→发送→关页）', ok28 and not errs28,
+           f'pay={pay28} label_step={any(str(x).startswith("wa-biz:panel-label") for x in steps28)} errs={errs28[:2]}')
+    pg.close()
+
 
 def suite_workbench_new(b):
     # —— 手填资料落盘（3.9.4，保留）与平台键唯一事实源（3.9.5 改写 C5）——
@@ -662,8 +693,9 @@ def suite_voice(b):
         pg.wait_for_timeout(600)
         info = pg.evaluate("""() => { var s = document.getElementById('yc-tts-voice'); if (!s) return null;
           return { n: s.options.length, val: s.value,
-                   cloneDisabled: s.options[s.options.length - 1].disabled,
-                   cloneVal: s.options[s.options.length - 1].value,
+                   lastVal: s.options[s.options.length - 1].value,
+                   lastDisabled: s.options[s.options.length - 1].disabled,
+                   hasClonePh: Array.from(s.options).some(o => o.value === '__clone__'),
                    groups: Array.from(s.querySelectorAll('optgroup')).map(g => g.label),
                    keyLab: !!document.getElementById('yc-tts-key-lab'),
                    voiceLab: !!document.getElementById('yc-tts-voice-lab'),
@@ -671,12 +703,13 @@ def suite_voice(b):
                    cur: (document.getElementById('yc-tts-cur') || {}).textContent || '' }; }""")
         if info:
             break
+    # 3.9.8：原灰置克隆占位（__clone__）已被「自定义音色…」（__custom__）取代
     ok_d1 = bool(info) and info['n'] == 12 and info['val'] == 'alloy' \
-        and info['cloneDisabled'] and info['cloneVal'] == '__clone__' \
+        and info['lastVal'] == '__custom__' and not info['lastDisabled'] and not info['hasClonePh'] \
         and info['groups'] == ['预置音色', '我的声音'] \
         and info['keyLab'] and info['voiceLab'] and info['audition'] \
         and 'alloy' in info['cur']
-    report('D1 TTS 音色下拉注入（分组+双标签+试听钮+当前行、默认 alloy）', ok_d1 and not errs,
+    report('D1 TTS 音色下拉注入（分组+双标签+试听钮+当前行、默认 alloy、自定义入口）', ok_d1 and not errs,
            f'info={info} errs={errs[:2]}')
     saved = None
     calls = []
@@ -714,6 +747,151 @@ def suite_voice(b):
         and val2 == 'nova' and 'nova' in cur2
     report('D2 TTS 音色落盘与透传（生成+试听均带 voice、重进保持、当前行同步）', ok_d2 and not errs,
            f'saved={saved} gen={gen_call} aud={aud_call} reentry={val2} cur={cur2} errs={errs[:2]}')
+    # —— D3（3.9.8）：ElevenLabs 条目模式＋自定义音色（克隆声）全链 ——
+    # 条目按地址 api.elevenlabs.io 识别为 elevenlabs 模式：下拉变「我的
+    # 音色（自定义）＋预置音色（官方 8 个，value 为 voice_id）」；选「自
+    # 定义音色…」就地展开编辑行，填 voice_id＋名字保存 → 进 cq 存储、
+    # 成为当前选择、生成调用原样透传该 id。
+    pg.evaluate("""() => { try {
+      var keys = JSON.parse(localStorage.getItem('yichat-api-keys') || '[]');
+      keys.push({ id: 'k-el', name: 'ElevenLabs', type: 'OpenAI', key: 'sk-el', baseUrl: 'https://api.elevenlabs.io/v1', model: 'eleven_multilingual_v2', status: 'ok' });
+      localStorage.setItem('yichat-api-keys', JSON.stringify(keys));
+      var cq = JSON.parse(localStorage.getItem('cq') || '{}'); cq.tts = 'k-el'; delete cq.ttsVoice; localStorage.setItem('cq', JSON.stringify(cq));
+    } catch (e) {} }""")
+    el_info = None
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        pg.wait_for_timeout(600)
+        el_info = pg.evaluate("""() => { var s = document.getElementById('yc-tts-voice'); if (!s) return null;
+          return { n: s.options.length, val: s.value,
+                   groups: Array.from(s.querySelectorAll('optgroup')).map(g => g.label),
+                   vals: Array.from(s.options).map(o => o.value) }; }""")
+        if el_info and el_info['groups'] == ['我的音色', '预置音色']:
+            break
+    ok_el1 = bool(el_info) and el_info['n'] == 9 and el_info['val'] == '21m00Tcm4TlvDq8ikWAM' \
+        and '__custom__' in el_info['vals']
+    pg.select_option('#yc-tts-voice', '__custom__')
+    ed_vis = 'none'
+    deadline = time.time() + 6
+    while time.time() < deadline:
+        ed_vis = pg.evaluate("() => { var e = document.getElementById('yc-tts-custom'); return e ? e.style.display : 'none'; }")
+        if ed_vis == 'flex':
+            break
+        pg.wait_for_timeout(250)
+    pg.fill('#yc-tts-cid', 'pIL00uObibdcLQ13P5QM')
+    pg.fill('#yc-tts-cname', 'Ivy')
+    pg.click('#yc-tts-csave')
+    deadline = time.time() + 6
+    while time.time() < deadline:
+        n_custom = pg.evaluate("() => { try { return (JSON.parse(localStorage.getItem('cq') || '{}').ttsCustomVoices || []).length; } catch (e) { return 0; } }")
+        if n_custom:
+            break
+        pg.wait_for_timeout(250)
+    cq3 = pg.evaluate("() => { try { return JSON.parse(localStorage.getItem('cq') || '{}'); } catch (e) { return {}; } }")
+    # 下拉重建在宿主心跳拍上（≤1s）：等它把新音色选上再读，别抢拍误判
+    sel3 = None
+    deadline = time.time() + 6
+    while time.time() < deadline:
+        sel3 = pg.evaluate("() => { var s = document.getElementById('yc-tts-voice'); return s ? s.value : null; }")
+        if sel3 == 'pIL00uObibdcLQ13P5QM':
+            break
+        pg.wait_for_timeout(250)
+    customs3 = cq3.get('ttsCustomVoices') or []
+    ok_el2 = ed_vis == 'flex' and len(customs3) == 1 and customs3[0].get('id') == 'pIL00uObibdcLQ13P5QM' \
+        and customs3[0].get('name') == 'Ivy' and cq3.get('ttsVoice') == 'pIL00uObibdcLQ13P5QM' \
+        and sel3 == 'pIL00uObibdcLQ13P5QM'
+    pg.fill('[data-t="tts-text"]', 'hello ivy')
+    pg.click('[data-t="tts-generate"]')
+    pg.wait_for_timeout(1200)
+    calls3 = pg.evaluate("() => window.__ttsCalls || []")
+    gen3 = calls3[-1] if calls3 else {}
+    # 注：生成调用的条目由应用自己的 Key 下拉决定（夹具里仍指鑫源），这里
+    # 只验音色透传；ElevenLabs 方言的请求形状在 llm.js 按条目地址走。
+    ok_el3 = gen3.get('voice') == 'pIL00uObibdcLQ13P5QM'
+    report('D3 ElevenLabs 模式+自定义音色（模式切换/编辑行保存/落盘/生成透传 voice_id）',
+           ok_el1 and ok_el2 and ok_el3 and not errs,
+           f'el1={ok_el1} el2={ok_el2} el3={ok_el3} ed={ed_vis} customs={customs3} sel={sel3} gen={gen3} errs={errs[:2]}')
+    pg.close()
+
+
+def suite_panel(b):
+    # —— 3.9.8 新增：聊天语音发送面板音色名单随合成条目类型切换 ——
+    # 面板名单原写死 MiMo，走 OpenAI 体系条目（鑫源 gpt-4o-mini-tts）时
+    # 名字与实际出声音色对不上（3.9.7 只在宿主侧静默换音色）。改：面板
+    # 打开时向宿主问名单（yichat:tts-voices-req），宿主按条目类型回下发，
+    # overlay 的 applyTtsVoices 重建下拉——本场景以宿主同款入口
+    # setTtsVoices 模拟下发（夹具 ipc.on 为空桩，无法走 el.send 通道）。
+    base = f'http://127.0.0.1:{PORT_FIX}'
+    pg = b.new_page(viewport={'width': 1242, 'height': 864})
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)[:120]))
+    pg.add_init_script(INIT)
+    pg.goto(base + '/telegram/')
+    # 夹具无输入框：补一个 TG 同款 composer，ensure 才肯建 TTS 面板
+    pg.evaluate("""() => { var d = document.createElement('div');
+      d.className = 'input-message-input'; d.setAttribute('contenteditable', 'true');
+      document.body.appendChild(d); }""")
+    sel_info = None
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        pg.wait_for_timeout(700)
+        sel_info = pg.evaluate("""() => { var s = document.getElementById('ycTtsVoice');
+          return s ? { n: s.options.length, first: s.options[0].value, val: s.value } : null; }""")
+        if sel_info:
+            break
+    ok_def = bool(sel_info) and sel_info['n'] == 8 and sel_info['first'] == '茉莉'
+    pg.click('#ycTtsBtn')
+    pg.wait_for_timeout(400)
+    asked = pg.evaluate("() => (window.__sent || []).some(x => x.ch === 'yichat:tts-voices-req')")
+    pg.evaluate("""() => { window.__scrmTransOverlay.setTtsVoices({ kind: 'openai', selected: 'nova',
+      voices: [['alloy','中性·平衡'],['ash','男声·温和'],['ballad','男声·抒情'],['coral','女声·亲切'],['echo','男声·清晰'],['fable','男声·故事感'],['nova','女声·活力'],['onyx','男声·低沉'],['sage','女声·沉稳'],['shimmer','女声·明亮'],['verse','男声·朗诵']].map(p => ({ v: p[0], t: p[1] + ' · ' + p[0] })) }); }""")
+    pg.wait_for_timeout(300)
+    info2 = pg.evaluate("""() => { var s = document.getElementById('ycTtsVoice');
+      return s ? { n: s.options.length, val: s.value, label: s.options[6].textContent } : null; }""")
+    ok_oa = bool(info2) and info2['n'] == 11 and info2['val'] == 'nova' and 'nova' in (info2['label'] or '')
+    pg.fill('#ycTtsText', 'hello panel')
+    pg.click('#ycTtsGo')
+    pg.wait_for_timeout(600)
+    req = pg.evaluate("() => { var r = (window.__sent || []).filter(x => x.ch === 'yichat:tts-req'); return r.length ? r[r.length - 1].payload : null; }")
+    ok_req = bool(req) and req.get('voice') == 'nova' and req.get('text') == 'hello panel'
+    pg.evaluate("""() => { window.__scrmTransOverlay.setTtsVoices({ kind: 'mimo', selected: '茉莉',
+      voices: ['茉莉','冰糖','Mia','Chloe','苏打','白桦','Milo','Dean'].map(v => ({ v: v, t: v })) }); }""")
+    pg.wait_for_timeout(300)
+    info3 = pg.evaluate("""() => { var s = document.getElementById('ycTtsVoice');
+      return s ? { n: s.options.length, val: s.value } : null; }""")
+    ok_mimo = bool(info3) and info3['n'] == 8 and info3['val'] == '茉莉'
+    # 3.9.8：ElevenLabs 名单（自定义克隆声 id＋预置 id）下发后面板照样适用
+    pg.evaluate("""() => { window.__scrmTransOverlay.setTtsVoices({ kind: 'elevenlabs', selected: 'pIL00uObibdcLQ13P5QM',
+      voices: [{ v: 'pIL00uObibdcLQ13P5QM', t: 'Ivy' }, { v: '21m00Tcm4TlvDq8ikWAM', t: 'Rachel' }] }); }""")
+    pg.wait_for_timeout(300)
+    info4 = pg.evaluate("""() => { var s = document.getElementById('ycTtsVoice');
+      return s ? { n: s.options.length, val: s.value } : null; }""")
+    # 生成钮点过一次后会禁用到宿主回包（夹具无回包）：手动复位模拟回包到达
+    pg.evaluate("() => { var b = document.getElementById('ycTtsGo'); if (b) { b.disabled = false; b.style.opacity = ''; } }")
+    pg.fill('#ycTtsText', 'hello el')
+    pg.click('#ycTtsGo')
+    pg.wait_for_timeout(600)
+    req2 = pg.evaluate("() => { var r = (window.__sent || []).filter(x => x.ch === 'yichat:tts-req'); return r.length ? r[r.length - 1].payload : null; }")
+    ok_el = bool(info4) and info4['n'] == 2 and info4['val'] == 'pIL00uObibdcLQ13P5QM' \
+        and bool(req2) and req2.get('voice') == 'pIL00uObibdcLQ13P5QM'
+    report('E1 面板音色名单随条目切换（默认MiMo→问宿主→OpenAI 11音色→生成带nova→切回MiMo→ElevenLabs名单带克隆id）',
+           ok_def and asked and ok_oa and ok_req and ok_mimo and ok_el and not errs,
+           f'def={sel_info} asked={asked} oa={info2} req={req} mimo={info3} el={info4}/{req2} errs={errs[:2]}')
+    # —— E3（3.9.9）：面板目标语言手动选 ——
+    lang_info = pg.evaluate("""() => { var ls = document.querySelector('#ycTtsLang'); if (!ls) return null;
+      return { n: ls.options.length, val: ls.value }; }""")
+    pg.evaluate("""() => { var ls = document.querySelector('#ycTtsLang'); ls.value = 'vi'; ls.dispatchEvent(new Event('change')); }""")
+    pg.wait_for_timeout(200)
+    lang_saved = pg.evaluate("() => { try { return localStorage.getItem('yc-tts-lang') || ''; } catch (e) { return ''; } }")
+    pg.evaluate("() => { var b = document.querySelector('#ycTtsGo'); if (b) b.disabled = false; }")
+    pg.fill('#ycTtsText', '你好，合作愉快')
+    pg.click('#ycTtsGo')
+    pg.wait_for_timeout(400)
+    req3 = pg.evaluate("() => { var r = (window.__sent || []).filter(x => x.ch === 'yichat:tts-req'); return r.length ? r[r.length - 1].payload : null; }")
+    ok_e3 = bool(lang_info) and lang_info['n'] == 12 and lang_info['val'] == 'en' \
+        and lang_saved == 'vi' and bool(req3) and req3.get('lang') == 'vi' and req3.get('translate') is True
+    report('E3 面板目标语言（下拉12项/默认英文/选越南语持久化/生成带 lang=vi）', ok_e3 and not errs,
+           f'lang={lang_info} saved={lang_saved} req={req3} errs={errs[:2]}')
     pg.close()
 
 
@@ -770,19 +948,29 @@ def suite_workbench(b):
       localStorage.setItem('yichat-api-keys', JSON.stringify([{name:'k1', key:'SECRET1'}]));
       localStorage.setItem('cq', JSON.stringify({translate:'k1'}));
       localStorage.setItem('yichat_accounts_telegram', JSON.stringify([{id:'a1'}]));
+      localStorage.setItem('yichat_trans_config', JSON.stringify({send:{channel:'谷歌'}}));
       localStorage.setItem('other-app-key', 'KEEPME');
     }""")
     bk = pg.evaluate("() => window.__ycBackupTest ? window.__ycBackupTest.collect() : null")
+    # 3.9.9：备份配置范围＝Key 三键（yichat-api-keys / yichat-default-key /
+    # cq）＋账号记录（yichat_accounts_*，登录态映射元数据）；翻译通道等
+    # 其它设置与外键不进备份。登录态本体由主进程打包 partition 目录，
+    # 不经 localStorage（见 backup-pack 单测）。
     ok_collect = bool(bk) and bk.get('kind') == 'yichat-config-backup' \
-        and 'yichat-api-keys' in bk['data'] and 'cq' in bk['data'] and 'other-app-key' not in bk['data']
+        and 'yichat-api-keys' in bk['data'] and 'cq' in bk['data'] \
+        and 'yichat_accounts_telegram' in bk['data'] \
+        and 'yichat_trans_config' not in bk['data'] and 'other-app-key' not in bk['data']
     report('C1 工作台/备份卡/冷启动文案/验证徽标',
            bool(r['wb']) and bool(r['backup_card']) and '连接' in (r['sess_text'] or '') and r['ver_ok'] >= 2 and r['ver_no'] >= 1,
            f"wb={r['wb']} sess='{r['sess_text']}' chips ok={r['ver_ok']} no={r['ver_no']}")
-    report('C2 备份收集（键集正确、不扫外键）', ok_collect,
+    report('C2 备份收集（3.9.9：Key 三键+账号记录、其它设置不进备份）', ok_collect,
            f"keys={sorted(bk['data'].keys()) if bk else None}")
+    # 恢复语义：范围内键按文件还原（含账号记录）、范围内多余键清除、
+    # 范围外键（yichat-junk / other-app-key）一律不动。
     pg.evaluate("""(bk) => {
       localStorage.setItem('yichat-api-keys', 'CORRUPTED');
       localStorage.setItem('yichat-junk', 'STRAY');
+      localStorage.setItem('yichat-default-key', 'OLD-SCOPE-KEY');
       window.yichat = { importBackup: () => Promise.resolve({ ok: true, text: JSON.stringify(bk) }) };
     }""", bk)
     pg.click('.yc3-backup-card [data-act="backup-import"]')
@@ -793,12 +981,120 @@ def suite_workbench(b):
     restored = pg.evaluate("() => localStorage.getItem('yichat-api-keys')")
     stray = pg.evaluate("() => localStorage.getItem('yichat-junk')")
     other = pg.evaluate("() => localStorage.getItem('other-app-key')")
+    accounts = pg.evaluate("() => localStorage.getItem('yichat_accounts_telegram')")
+    scope_extra = pg.evaluate("() => localStorage.getItem('yichat-default-key')")
     wb2 = pg.evaluate("() => !!document.getElementById('yc-wb')")
-    ok_restore = bool(confirm) and bool(restored) and 'SECRET1' in restored and stray is None and other == 'KEEPME' and bool(wb2)
-    report('C3 备份恢复全链路（还原/清多余键/不动外键/重载正常）', ok_restore,
-           f'restored={str(restored)[:40]} stray_gone={stray is None} other={other}')
+    ok_restore = bool(confirm) and bool(restored) and 'SECRET1' in restored and stray == 'STRAY' \
+        and other == 'KEEPME' and bool(accounts) and 'a1' in accounts and scope_extra is None and bool(wb2)
+    report('C3 备份恢复（范围内还原+清多余/范围外不动/重载正常）', ok_restore,
+           f'restored={str(restored)[:40]} stray_kept={stray} accounts={bool(accounts) and "a1" in accounts} scope_extra_gone={scope_extra is None} other={other}')
     report('C4 全程零页面错误', not errs, f'errs={errs[:3]}')
     pg.close()
+
+
+def suite_host_voices(b):
+    # —— 3.9.9 新增：宿主侧 bindTts 名单分支真实执行 ——
+    # 3.9.8 的面板名单下发只在页内被 stub 验证过（E1），宿主分支从未在
+    # 测试里真跑：它另用 /tts/ 正则测模型名，与 finish()/设置页的模式
+    # 判断口径不一致，真机上鑫源条目被误判 MiMo、面板恒显茉莉。本组在
+    # 宿主页放伪 webview、派发 yichat:tts-voices-req、捕获 el.send 应答。
+    # 数据按真机形态：小米三条在前（小米合成 model mimo-v2.5-tts）、
+    # 鑫源四条在后；H1 默认指定=鑫源语音 → 必须回 OpenAI 名单；
+    # H2 清掉默认指定 → 回落 matcher 命中小米合成 → MiMo 名单（旧行为）。
+    dist_url = f'http://127.0.0.1:{PORT_DIST}/index.html'
+    pg = b.new_page(viewport={'width': 1242, 'height': 864})
+    errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)[:140]))
+    pg.goto(dist_url)
+    pg.wait_for_timeout(3500)
+    keys = [
+        {"id": "k1", "name": "小米语音", "type": "自定义", "key": "sk-x1", "baseUrl": "https://api.xiaomimimo.com/v1", "model": "mimo-v2.5-asr"},
+        {"id": "k2", "name": "小米看图", "type": "自定义", "key": "sk-x1", "baseUrl": "https://api.xiaomimimo.com/v1", "model": "mimo-v2.5-vision"},
+        {"id": "k3", "name": "小米合成", "type": "自定义", "key": "sk-x1", "baseUrl": "https://api.xiaomimimo.com/v1", "model": "mimo-v2.5-tts"},
+        {"id": "k4", "name": "鑫源翻译", "type": "OpenAI", "key": "sk-x2", "baseUrl": "https://yuangeluyou.com/v1", "model": "deepseek-v4.1-flash"},
+        {"id": "k5", "name": "鑫源看图", "type": "OpenAI", "key": "sk-x2", "baseUrl": "https://yuangeluyou.com/v1", "model": "gpt-4o-mini"},
+        {"id": "k6", "name": "鑫源转写", "type": "OpenAI", "key": "sk-x2", "baseUrl": "https://yuangeluyou.com/v1", "model": "scribe_v3"},
+        {"id": "k7", "name": "鑫源语音", "type": "OpenAI", "key": "sk-x2", "baseUrl": "https://yuangeluyou.com/v1", "model": "gpt-4o-mini-tts"},
+    ]
+    pg.evaluate("""(keys) => { try {
+      localStorage.setItem('yichat-api-keys', JSON.stringify(keys));
+      localStorage.setItem('yichat-default-key', JSON.stringify({ tts: 'k7' }));
+      localStorage.setItem('cq', JSON.stringify({ ttsVoice: 'shimmer' }));
+      var el = document.createElement('webview');
+      window.__cap = [];
+      el.send = function (ch, payload) { window.__cap.push({ ch: ch, payload: payload }); };
+      document.body.appendChild(el);
+      window.__wv = el;
+    } catch (e) {} }""", keys)
+    pg.wait_for_timeout(3000)
+
+    def ask():
+        return pg.evaluate("""() => {
+          window.__cap.length = 0;
+          var ev = new Event('ipc-message');
+          ev.channel = 'yichat:tts-voices-req';
+          ev.args = [{}];
+          window.__wv.dispatchEvent(ev);
+          return new Promise((res) => setTimeout(() => res(window.__cap.slice()), 700));
+        }""")
+
+    cap1 = ask()
+    r1 = (cap1[0]['payload'] if cap1 and cap1[0]['ch'] == 'yichat:tts-voices-res' else {}) or {}
+    ok_h1 = r1.get('kind') == 'openai' and r1.get('selected') == 'shimmer' and len(r1.get('voices') or []) == 11
+    report('H1 宿主名单分支：默认鑫源语音 → 回 OpenAI 11 音色（选中 shimmer）', ok_h1 and not errs,
+           f'kind={r1.get("kind")} sel={r1.get("selected")} n={len(r1.get("voices") or [])} errs={errs[:2]}')
+    pg.evaluate("() => { try { localStorage.setItem('yichat-default-key', JSON.stringify({})); } catch (e) {} }")
+    cap2 = ask()
+    r2 = (cap2[0]['payload'] if cap2 and cap2[0]['ch'] == 'yichat:tts-voices-res' else {}) or {}
+    ok_h2 = r2.get('kind') == 'mimo' and r2.get('selected') == '茉莉'
+    report('H2 宿主名单分支：无默认指定回落小米合成 → MiMo 名单（旧行为保持）', ok_h2,
+           f'kind={r2.get("kind")} sel={r2.get("selected")}')
+    pg.close()
+    # —— H3（3.9.9）：宿主按面板 lang 翻译后再合成 ——
+    # scrm 桩捕获 llmChat 提示词与 llmTts 实参：lang=vi 时提示词须含
+    # 「越南语」、译文（桩回固定译文）须原样进 llmTts、音色透传 shimmer。
+    SCRM3 = """
+    window.__chatCalls = []; window.__ttsCalls = [];
+    window.scrm = new Proxy({}, { get: function (t, k) {
+      if (k === 'llmChat') return function (e, msgs) { window.__chatCalls.push({ prompt: (msgs && msgs[0] && msgs[0].content) || '' }); return Promise.resolve({ ok: true, text: 'Xin chào, rất vui được hợp tác' }); };
+      if (k === 'llmTts') return function (e, txt, v) { window.__ttsCalls.push({ text: txt, voice: v }); return Promise.resolve({ ok: true, audioBase64: 'AAAA', mime: 'audio/mpeg' }); };
+      if (k === 'llmTestKey') return function () { return Promise.resolve({ ok: true, message: 'ok' }); };
+      return function () { return Promise.resolve(null); };
+    } });
+    """
+    pg3 = b.new_page(viewport={'width': 1242, 'height': 864})
+    errs3 = []
+    pg3.on('pageerror', lambda e: errs3.append(str(e)[:140]))
+    pg3.add_init_script(SCRM3)
+    pg3.goto(dist_url)
+    pg3.wait_for_timeout(3500)
+    pg3.evaluate("""(keys) => { try {
+      localStorage.setItem('yichat-api-keys', JSON.stringify(keys));
+      localStorage.setItem('yichat-default-key', JSON.stringify({ tts: 'k7' }));
+      var el = document.createElement('webview');
+      window.__cap = [];
+      el.send = function (ch, payload) { window.__cap.push({ ch: ch, payload: payload }); };
+      document.body.appendChild(el);
+      window.__wv = el;
+    } catch (e) {} }""", keys)
+    pg3.wait_for_timeout(3000)
+    pg3.evaluate("""() => {
+      var ev = new Event('ipc-message');
+      ev.channel = 'yichat:tts-req';
+      ev.args = [{ reqId: 'h3', text: '你好，合作愉快', voice: 'shimmer', lang: 'vi', translate: true }];
+      window.__wv.dispatchEvent(ev);
+    }""")
+    pg3.wait_for_timeout(1500)
+    h3 = pg3.evaluate("() => ({ chat: window.__chatCalls || [], tts: window.__ttsCalls || [], cap: window.__cap || [] })")
+    chat0 = (h3['chat'][0] if h3['chat'] else {}) or {}
+    tts0 = (h3['tts'][0] if h3['tts'] else {}) or {}
+    res3 = [c for c in h3['cap'] if c['ch'] == 'yichat:tts-res']
+    ok_h3 = '越南语' in (chat0.get('prompt') or '') \
+        and tts0.get('text') == 'Xin chào, rất vui được hợp tác' and tts0.get('voice') == 'shimmer' \
+        and bool(res3) and bool((res3[0]['payload'] or {}).get('ok'))
+    report('H3 宿主按面板 lang 翻译（vi→提示词含越南语→译文进合成→音色透传）', ok_h3 and not errs3,
+           f'chat={str(chat0)[:90]} tts={tts0} res={bool(res3)} errs={errs3[:2]}')
+    pg3.close()
 
 
 def main():
@@ -824,6 +1120,8 @@ def main():
             suite_workbench(b)
             suite_workbench_new(b)
             suite_voice(b)
+            suite_panel(b)
+            suite_host_voices(b)
             b.close()
     finally:
         for s in servers:

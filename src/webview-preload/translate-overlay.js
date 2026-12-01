@@ -2086,6 +2086,32 @@
   var pendingTts = {};
   var ttsSeq = 0;
   var ttsUi = null;
+  var MIMO_VOICES = ['茉莉', '冰糖', 'Mia', 'Chloe', '苏打', '白桦', 'Milo', 'Dean'];
+  // 3.9.8：面板音色名单由宿主按当前合成条目类型下发（yichat:tts-voices-res）：
+  // OpenAI 体系条目（gpt-4o-mini-tts 等）用 11 个预置音色，与设置页同一
+  // 选择（cq.ttsVoice）；MiMo 条目仍用 MiMo 名单。下发到达前保持 MiMo
+  // 名单（旧行为兜底）。此前名单写死 MiMo，走鑫源合成时名字对不上实际
+  // 出声音色（3.9.7 只在宿主侧静默换音色，面板上看不见也选不了）。
+  function applyTtsVoices(d) {
+    if (!d || !Array.isArray(d.voices) || !d.voices.length) return false;
+    var sel = document.querySelector('#ycTtsVoice');
+    if (!sel) return false;
+    var cur = sel.value;
+    sel.innerHTML = '';
+    d.voices.forEach(function (v) {
+      var o = document.createElement('option');
+      o.value = v.v; o.textContent = v.t || v.v;
+      sel.appendChild(o);
+    });
+    var want = d.selected || cur;
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === want) { sel.value = want; break; }
+    }
+    return true;
+  }
+  function requestTtsVoices() {
+    try { if (ipc && ipc.sendToHost) ipc.sendToHost('yichat:tts-voices-req', {}); } catch (e) {}
+  }
 
   function deliverTts(reqId, d) {
     var f = pendingTts[reqId];
@@ -2269,9 +2295,11 @@
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
       '<b style="font-size:14px;">🎙 语音发送</b>' +
       '<span id="ycTtsX" style="cursor:pointer;color:#8a9ba8;font-size:15px;padding:0 2px;">✕</span></div>' +
-      '<textarea id="ycTtsText" rows="3" placeholder="输入要说的话（中文会自动翻成英文）" style="width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.16);border-radius:9px;padding:7px 9px;font-size:13.5px;line-height:1.5;resize:vertical;font-family:inherit;"></textarea>' +
+      '<textarea id="ycTtsText" rows="3" placeholder="输入要说的话（中文会翻成所选语言）" style="width:100%;box-sizing:border-box;border:1px solid rgba(0,0,0,.16);border-radius:9px;padding:7px 9px;font-size:13.5px;line-height:1.5;resize:vertical;font-family:inherit;"></textarea>' +
       '<div style="display:flex;align-items:center;gap:8px;margin:8px 0;">' +
-      '<label style="font-size:12.5px;display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ycTtsTr" checked>自动翻成英文</label>' +
+      '<span style="font-size:12.5px;color:#5b6b7a;">翻成</span>' +
+      '<select id="ycTtsLang" style="font-size:12.5px;padding:3px 6px;border-radius:7px;border:1px solid rgba(0,0,0,.16);">' +
+      '<option value="none">不翻译</option><option value="en" selected>英文</option><option value="vi">越南语</option><option value="hi">印地语</option><option value="es">西班牙语</option><option value="id">印尼语</option><option value="th">泰语</option><option value="ko">韩语</option><option value="ja">日语</option><option value="ru">俄语</option><option value="ar">阿拉伯语</option><option value="pt">葡萄牙语</option></select>' +
       '<span style="font-size:12.5px;color:#5b6b7a;">音色</span>' +
       '<select id="ycTtsVoice" style="font-size:12.5px;padding:3px 6px;border-radius:7px;border:1px solid rgba(0,0,0,.16);"></select></div>' +
       '<div id="ycTtsSpoken" style="display:none;font-size:12.5px;color:#2b3a55;background:rgba(0,0,0,.045);border-radius:8px;padding:6px 9px;margin-bottom:8px;"></div>' +
@@ -2281,12 +2309,22 @@
       '<div id="ycTtsStatus" style="font-size:12px;color:#7a8a99;margin-top:7px;line-height:1.5;"></div>';
     document.body.appendChild(btn);
     document.body.appendChild(panel);
-    var voices = ['茉莉', '冰糖', 'Mia', 'Chloe', '苏打', '白桦', 'Milo', 'Dean'];
     var sel = panel.querySelector('#ycTtsVoice');
-    voices.forEach(function (v) {
+    MIMO_VOICES.forEach(function (v) {
       var o = document.createElement('option');
       o.value = v; o.textContent = v;
       sel.appendChild(o);
+    });
+    // 3.9.9：目标语言手动选（取代写死的「自动翻成英文」勾选）：选择存
+    // 页内 localStorage（按平台分区持久），下次打开面板保持；默认英文
+    // 与旧行为一致。宿主按 lang 决定译成哪种语言，none = 不翻译。
+    var langSel = panel.querySelector('#ycTtsLang');
+    try {
+      var savedLang = localStorage.getItem('yc-tts-lang') || '';
+      if (savedLang && Array.prototype.some.call(langSel.options, function (o) { return o.value === savedLang; })) langSel.value = savedLang;
+    } catch (e) {}
+    langSel.addEventListener('change', function () {
+      try { localStorage.setItem('yc-tts-lang', langSel.value); } catch (e) {}
     });
     var status = panel.querySelector('#ycTtsStatus');
     var spoken = panel.querySelector('#ycTtsSpoken');
@@ -2295,7 +2333,7 @@
     var setStatus = function (t) { status.textContent = t || ''; };
     btn.addEventListener('click', function () {
       panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-      if (panel.style.display === 'block') { var ta = panel.querySelector('#ycTtsText'); if (ta) ta.focus(); }
+      if (panel.style.display === 'block') { requestTtsVoices(); var ta = panel.querySelector('#ycTtsText'); if (ta) ta.focus(); }
     });
     panel.querySelector('#ycTtsX').addEventListener('click', function () { panel.style.display = 'none'; });
     goBtn.addEventListener('click', function () {
@@ -2321,7 +2359,7 @@
           else setStatus('已生成 ✓ 但没找到聊天输入框——先点开一个对话再试；也可以先试听。');
         });
       };
-      ipc.sendToHost('yichat:tts-req', { reqId: id, text: text, voice: sel.value, translate: panel.querySelector('#ycTtsTr').checked });
+      ipc.sendToHost('yichat:tts-req', { reqId: id, text: text, voice: sel.value, translate: langSel.value !== 'none', lang: langSel.value });
       setTimeout(function () {
         if (pendingTts[id]) { delete pendingTts[id]; goBtn.disabled = false; goBtn.style.opacity = ''; setStatus('合成超时，请重试'); }
       }, 60000);
@@ -2374,6 +2412,9 @@
       ipc.on('yichat:tts-res', function (ev, d) {
         try { if (d) deliverTts(d.reqId, d); } catch (e) {}
       });
+      ipc.on('yichat:tts-voices-res', function (ev, d) {
+        try { if (d) applyTtsVoices(d); } catch (e) {}
+      });
       ipc.on('yichat:img-scan', function () {
         try { ensureImgButtons(); } catch (e) {}
       });
@@ -2419,6 +2460,8 @@
     },
     // 宿主翻译结果回填（requestTranslate 的应答）
     deliverTranslation: function (reqId, ok, text) { deliverTranslation(reqId, ok, text); return true; },
+    // 3.9.8：宿主下发面板音色名单（与 yichat:tts-voices-res 同一入口）
+    setTtsVoices: function (d) { return applyTtsVoices(d); },
     // 3.9.5：setWaType 已删除——账号类型只由平台键决定（见 ycWaType），
     // 不再接受宿主人工下发或页内存储覆盖，杜绝第二事实源。改类型唯一
     // 方式是换入口重新登录。getWaType 只读保留，供宿主诊断。
@@ -2916,6 +2959,46 @@
     }
     return null;
   }
+  // —— 商家页识别第二通道：标签锚定（3.9.9，真机 overlay-diag-2d736c9b
+  // 定案）：几何门要求整页壳 ≥900px 且 <视口宽−8，用户窗口 894 宽时是
+  // 数学空集（快照 whatsappbiz-20261201-103235）——六次自动尝试全程无
+  // wa-biz:panel/scan 步、只掉进左轨头像兜底发 avatar-only，页面明明
+  // 开着却永远识别不到。商家资料页有几何无关的强签名：字段标签叶
+  // 「商企名称」「电话号码」与分区/页题「业务信息」「个人主页」同页
+  // 共存（3.9.4 记录器叶序实据）。三锚齐备即认定整页已开，root 取
+  // 标签叶的最宽次视口祖先——与扫描共用同一套叶序（ycBizLeafList），
+  // 识别看得见的页，扫描必须读得到。普通聊天页要三个叶面文字恰好
+  // 逐字独立成叶才可能误触，实际不可能。
+  function ycWaBizPanelByLabel() {
+    var leaves = ycBizLeafList(document.body);
+    var nameLeaf = null, hasPhone = false, hasSection = false;
+    for (var i = 0; i < leaves.length; i++) {
+      var t = leaves[i].text;
+      if (!nameLeaf && YC_BIZ_NAME_LABELS.indexOf(t) >= 0) nameLeaf = leaves[i];
+      else if (YC_BIZ_PHONE_LABELS.indexOf(t) >= 0) hasPhone = true;
+      else if (t === '业务信息' || t === '个人主页') hasSection = true;
+    }
+    if (!nameLeaf || !hasPhone || !hasSection) return null;
+    var root = nameLeaf.el, p = nameLeaf.el;
+    while (p && p.parentElement && p.parentElement !== document.body && p.parentElement !== document.documentElement) {
+      var pr = p.parentElement.getBoundingClientRect();
+      if (pr.width >= window.innerWidth - 8) break;
+      p = p.parentElement;
+      if (pr.width >= 320) root = p;
+    }
+    if (!root || root === nameLeaf.el) return null;
+    var photo = null, best = 0;
+    var imgs = root.querySelectorAll('img');
+    for (var j = 0; j < imgs.length; j++) {
+      var ir = imgs[j].getBoundingClientRect();
+      if (ir.width >= 60 && ir.width <= 200 && Math.abs(ir.width - ir.height) <= 12 && ir.width * ir.height > best) {
+        best = ir.width * ir.height; photo = imgs[j];
+      }
+    }
+    if (!photo) photo = ycRailAvatarImg();
+    if (!photo) return null;
+    return { root: root, photo: photo, shell: root, fullPage: true, viaLabel: true };
+  }
   var YC_BIZ_NAME_LABELS = ['商企名称', '商家名称', 'Business name', 'Nome da empresa', 'Nombre de la empresa'];
   var YC_BIZ_PHONE_LABELS = ['电话号码', '电话', '手机号码', 'Phone number', 'Phone', 'Telefone', 'Número de teléfono'];
   var YC_BIZ_ALL_LABELS = YC_BIZ_NAME_LABELS.concat(YC_BIZ_PHONE_LABELS,
@@ -3132,15 +3215,15 @@
       var pf = ycWaPersonalPanel();
       if (pf) { ycSelfDbg('wa-personal:panel'); return ycWaPersonalScan(pf.root, pf.photo, pf.mediaEl); }
     } else if (type === 'biz') {
-      var bf = ycWaBizPanel();
+      var bf = ycWaBizPanel() || ycWaBizPanelByLabel();
       var manual = ycWaManualProfile();
       if (manual) {
         // 手填优先：跳过字段扫描，只借已开页面/左轨取头像
-        if (bf) ycSelfDbg('wa-biz:panel');
+        if (bf) ycSelfDbg(bf.viaLabel ? 'wa-biz:panel-label' : 'wa-biz:panel');
         return { name: manual.name, phone: manual.phone, avatarEl: bf ? bf.photo : ycRailAvatarImg() };
       }
       if (bf) {
-        ycSelfDbg('wa-biz:panel');
+        ycSelfDbg(bf.viaLabel ? 'wa-biz:panel-label' : 'wa-biz:panel');
         var bs = ycWaBizScan(bf.root, bf.photo);
         // 3.9.3 必达日志：商家扫描每次留步 + 持久字段（只记名/电话长度、不记值）。
         // 3.9.2 真机只见 panel 步、无后续，正是靠这条区分「扫描取空」与「没扫到」。
@@ -3325,6 +3408,7 @@
         if (pf) { cloakEl = pf.root; tag = 'wa-personal:cloaked'; }
         else {
           var bf = ycWaBizPanel();
+          if (!bf && ycWaType() === 'biz') bf = ycWaBizPanelByLabel();
           if (bf) { cloakEl = bf.shell; tag = 'wa-biz:cloaked'; }
         }
         if (cloakEl && cloakEl !== waCloaked) {
@@ -3353,6 +3437,7 @@
       ycCloseWhenDone(function () {
         // 关页按页面类型分流：商家整页走商家关页、个人抽屉走个人关页
         var bf = ycWaBizPanel();
+        if (!bf && ycWaType() === 'biz') bf = ycWaBizPanelByLabel();
         if (bf) { ycWaBizClose(bf.shell); setTimeout(waUncloak, 350); return; }
         var pf = ycWaPersonalPanel();
         if (pf) ycWaPersonalClose(pf.root);

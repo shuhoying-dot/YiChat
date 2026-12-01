@@ -95,7 +95,7 @@
     '左侧没有这个平台：': 'No such platform on the left: ',
     '这个入口在当前版本里没有': 'This entry is not available in this version',
     '最新': 'Latest', '译文': 'Trans', '截图': 'Shot', '搜记录': 'Search', '未读': 'Unread',
-    '平台状态': 'Platforms', '已验证': 'Verified', '未验证': 'Unverified', '数据备份': 'Data backup', '导出备份': 'Export', '恢复备份': 'Restore', '已导出': 'Exported', '项配置': 'settings', '已取消导出': 'Export canceled', '已取消恢复': 'Restore canceled', '导出失败': 'Export failed', '读取备份失败': 'Could not read backup', '这不是 YiChat 的备份文件': 'Not a YiChat backup file', '将用备份覆盖当前配置': 'This will overwrite current settings with the backup', '项': 'items', '确定恢复吗？': 'Restore now?', '确认恢复': 'Restore', '取消': 'Cancel', '恢复完成，正在重新加载…': 'Restored. Reloading…', 'Key · 账号 · 设置': 'Keys · accounts · settings', '导出一个文件，含全部 Key、账号与设置；换电脑或重装时导入即可恢复。此文件等于钥匙串，请妥善保管。': 'One file with all keys, accounts and settings. Import it on a new PC or after a reinstall. Treat it like a keychain — keep it safe.', '未读待办': 'Unread', '快捷入口': 'Shortcuts', '今日翻译': 'Translations today',
+    '平台状态': 'Platforms', '已验证': 'Verified', '未验证': 'Unverified', '数据备份': 'Data backup', '导出备份': 'Export', '恢复备份': 'Restore', '已导出': 'Exported', '项配置': 'settings', '已取消导出': 'Export canceled', '已取消恢复': 'Restore canceled', '导出失败': 'Export failed', '读取备份失败': 'Could not read backup', '这不是 YiChat 的备份文件': 'Not a YiChat backup file', '将用备份覆盖当前配置': 'This will overwrite current settings with the backup', '项': 'items', '确定恢复吗？': 'Restore now?', '确认恢复': 'Restore', '取消': 'Cancel', '恢复完成，正在重新加载…': 'Restored. Reloading…', 'Key · 账号 · 设置': 'Keys · accounts · settings', '导出一个文件，含全部 Key、账号与设置；换电脑或重装时导入即可恢复。此文件等于钥匙串，请妥善保管。': 'One file with all keys, accounts and settings. Import it on a new PC or after a reinstall. Treat it like a keychain — keep it safe.', 'Key · API 配置': 'Keys · API settings', '导出一个文件，只含 API Key、功能默认指定与音色设置；账号不在备份内，换电脑或重装后重新扫码登录即可。此文件等于钥匙串，请妥善保管。': 'One file with only your API keys, feature key assignments and voice settings. Accounts are not included — sign in again by QR scan on the new PC. Treat it like a keychain — keep it safe.', 'Key 与账号登录态': 'Keys & account logins', '账号登录态': 'account login states', '，含账号登录态，恢复后软件会重启': ', includes account login states — the app will restart after restore', '恢复完成，正在重启…': 'Restored. Restarting…', '登录态恢复失败': 'Login-state restore failed', '导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。': 'One file with your API keys, feature key assignments, voice settings and account login states. After importing on a new PC, accounts may come back online without a QR scan (the platform may still ask you to verify again). Treat it like a keychain — keep it safe.', '未读待办': 'Unread', '快捷入口': 'Shortcuts', '今日翻译': 'Translations today',
     '快捷键速查': 'Shortcuts', '缩放平台页面': 'Zoom platform pages', '重置缩放 100%': 'Reset zoom to 100%',
     '会话置于顶部 / 恢复': 'Pin session to top / restore', '收起 / 展开该条译文': 'Collapse or expand a translation',
     '近 7 天': 'Last 7 days', '今日': 'today',
@@ -200,7 +200,12 @@
     '女声·亲切': 'Female · warm', '男声·清晰': 'Male · clear', '男声·故事感': 'Male · storyteller',
     '女声·活力': 'Female · lively', '男声·低沉': 'Male · deep', '女声·沉稳': 'Female · calm',
     '女声·明亮': 'Female · bright', '男声·朗诵': 'Male · expressive',
-    '我的克隆声 · Ivy（明天接入）': 'My cloned voice · Ivy (coming soon)',
+    '我的音色': 'My voices', '＋ 自定义音色…': '+ Custom voice…',
+    '粘贴 voice_id（如在 ElevenLabs 克隆页复制）': 'Paste a voice_id (copied from the ElevenLabs clone page)',
+    '起个名（如 Ivy）': 'Name it (e.g. Ivy)', '保存': 'Save', '取消': 'Cancel', '删除': 'Delete',
+    '管理音色': 'Manage voices', 'voice_id 太短，检查一下有没有粘全': 'That voice_id looks too short — check it was pasted in full',
+    '女声·旁白': 'Female · narrator', '男声·沉稳': 'Male · calm', '女声·年轻': 'Female · young',
+    '男声·年轻': 'Male · young', '男声·磁性': 'Male · rich', '男声·美式': 'Male · American',
     '合成 Key': 'TTS Key', '预置音色': 'Preset voices', '我的声音': 'My voice',
     '试听这个音色': 'Hear this voice', '当前': 'Current',
     '还没配语音合成': 'Text-to-speech is not configured yet', '语音合成失败': 'Speech synthesis failed',
@@ -1508,7 +1513,42 @@
     el.__ycTtsBound = true;
     el.addEventListener('ipc-message', function (e) {
       try {
-        if (!e || e.channel !== 'yichat:tts-req') return;
+        if (!e) return;
+        // 3.9.8：面板打开时问宿主当前合成条目的音色名单——OpenAI 体系
+        // 条目回 11 个预置音色（默认设置页选定的 cq.ttsVoice），MiMo
+        // 条目回 MiMo 名单。此前名单在面板里写死 MiMo，走鑫源合成时
+        // 名字与实际出声音色对不上。
+        if (e.channel === 'yichat:tts-voices-req') {
+          var vEntry = ttsEntry();
+          // 3.9.9：名单分支只按条目模式判断，与 finish() 的音色校验同一
+          // 口径。3.9.8 这里另用 /tts/ 正则测模型名字符串——真机上鑫源
+          // 语音条目经 ttsModel||model 读到的模型名不带 tts 字样，被误判
+          // 成 MiMo 回了茉莉名单（设置页走模式判断所以一直正常）。
+          var vMode = ycTtsEntryMode(vEntry);
+          if (vEntry && vMode === 'elevenlabs') {
+            // 3.9.8：ElevenLabs 条目——自定义音色（克隆声）在前、官方预置在后
+            var elVoices = ycTtsCustoms().map(function (c) { return { v: String(c.id), t: String(c.name || c.id) }; });
+            EL_VOICE_OPTS.forEach(function (p) { elVoices.push({ v: p[0], t: p[1] }); });
+            var elStored = ycTtsVoiceStored();
+            var elHas = elVoices.some(function (x) { return x.v === elStored; });
+            el.send('yichat:tts-voices-res', {
+              kind: 'elevenlabs', selected: elHas ? elStored : (elVoices.length ? elVoices[0].v : ''),
+              voices: elVoices,
+            });
+          } else if (vEntry && vMode === 'openai') {
+            el.send('yichat:tts-voices-res', {
+              kind: 'openai', selected: ycTtsVoiceStored() || 'alloy',
+              voices: TTS_VOICE_OPTS.map(function (p) { return { v: p[0], t: p[1] + ' · ' + p[0] }; }),
+            });
+          } else {
+            el.send('yichat:tts-voices-res', {
+              kind: 'mimo', selected: '茉莉',
+              voices: ['茉莉', '冰糖', 'Mia', 'Chloe', '苏打', '白桦', 'Milo', 'Dean'].map(function (v) { return { v: v, t: v }; }),
+            });
+          }
+          return;
+        }
+        if (e.channel !== 'yichat:tts-req') return;
         var d = e.args && e.args[0];
         if (!d || !d.text) return;
         var api = llmApi();
@@ -1525,13 +1565,20 @@
           // 3.9.7：解析到的合成条目是非 MiMo 的 TTS 模型（OpenAI 体系）时，
           // 聊天面板带来的 MiMo 音色名不适用，改用设置页选定的音色
           // （cq.ttsVoice，未选回 alloy；与 llm.js 的音色归一互为兜底）
+          // 3.9.8：面板名单已按条目类型下发，面板带来的合法音色就是用户
+          // 的逐条选择，优先于设置页默认值；不合法才回设置页值。合法＝
+          // 本体系预置音色，或 cq.ttsCustomVoices 里的自定义音色（克隆声）。
+          // ElevenLabs 条目：面板值/设置值原样透传，llm 方言分支做最终校验。
           var effVoice = d.voice || '茉莉';
           try {
-            var tModel = String((tEntry && (tEntry.ttsModel || tEntry.model)) || '');
-            if (/tts/i.test(tModel) && !/mimo/i.test(tModel)) {
-              var cqVoice = '';
-              try { cqVoice = JSON.parse(localStorage.getItem('cq') || '{}').ttsVoice || ''; } catch (e2) {}
-              effVoice = cqVoice || 'alloy';
+            var fMode = ycTtsEntryMode(tEntry);
+            if (fMode === 'elevenlabs') {
+              var dv = String(d.voice || '');
+              effVoice = (dv && dv !== '茉莉' && dv.indexOf('__') !== 0) ? dv : (ycTtsVoiceStored() || '');
+            } else if (fMode === 'openai') {
+              var okOpenAi = { alloy: 1, ash: 1, ballad: 1, coral: 1, echo: 1, fable: 1, nova: 1, onyx: 1, sage: 1, shimmer: 1, verse: 1 };
+              var isCustom = ycTtsCustoms().some(function (c) { return String(c.id) === String(d.voice || ''); });
+              effVoice = (okOpenAi[d.voice] || isCustom) ? d.voice : (ycTtsVoiceStored() || 'alloy');
             }
           } catch (e) {}
           Promise.resolve(api.llmTts(tEntry, spoken, effVoice)).then(function (r) {
@@ -1547,10 +1594,14 @@
           });
         };
         var src = String(d.text || '');
-        if (d.translate && /[一-鿿]/.test(src)) {
+        // 3.9.9：目标语言由面板手动选（d.lang）；旧面板只有 translate
+        // 布尔（=英文）。lang=none 或无中文时不翻译、原样合成。
+        var TGT_LANGS = { en: '英文', vi: '越南语', hi: '印地语', es: '西班牙语', id: '印尼语', th: '泰语', ko: '韩语', ja: '日语', ru: '俄语', ar: '阿拉伯语', pt: '葡萄牙语' };
+        var tgtName = TGT_LANGS[String(d.lang || '')] || (d.translate ? '英文' : '');
+        if (tgtName && /[一-鿿]/.test(src)) {
           var wEntry = aiEntry();
           if (!wEntry || typeof api.llmChat !== 'function') { finish(src); return; }
-          Promise.resolve(api.llmChat(wEntry, [{ role: 'user', content: '把下面这段话翻译成自然、地道的口语英文，只输出译文，不要加任何解释：\n' + src }], 600)).then(function (r) {
+          Promise.resolve(api.llmChat(wEntry, [{ role: 'user', content: '把下面这段话翻译成自然、地道的口语' + tgtName + '，只输出译文，不要加任何解释：\n' + src }], 600)).then(function (r) {
             var t = (r && r.ok && (r.text || r.message)) ? String(r.text || r.message).trim() : '';
             finish(t || src);
           }).catch(function () { finish(src); });
@@ -2086,12 +2137,19 @@
   }
 
   // ===== 数据备份 / 恢复（2026-11-23，3.8.9）=====
-  // 范围：渲染层 localStorage 中 yichat*/yc-*/yc_*/cq 全部键（Key 列表、各平台账号
-  // 记录、功能选 Key、翻译与界面设置）。读写都走正常 Storage API：yichat-api-keys
-  // 经 vault shim 读时解密、写时加密，故备份是明文视图、可跨机恢复；平台登录态在
-  // 各自分区里，不在备份范围，恢复也不动它。
+  // 读写都走正常 Storage API：yichat-api-keys 经 vault shim 读时解密、写时
+  // 加密，故备份是明文视图、可跨机恢复；平台登录态在各自分区里，不在备份
+  // 范围，恢复也不动它。
+  // 3.9.9：配置范围收窄（用户定）：Key 条目、功能默认指定、音色与自定义
+  // 音色（cq），加账号记录（yichat_accounts_*，只是名称/分区映射等元数据，
+  // 恢复登录态时靠它把账号与 partition 对上号）。翻译通道等其它设置不进
+  // 备份。恢复只碰范围内键，绝不删改目标机范围外的数据（旧版恢复会清掉
+  // 备份里没有的同范围键，范围收窄后若不改，恢复一次就会抹掉目标机的
+  // 其它配置）。账号登录态本体不在 localStorage 里，由主进程把各账号
+  // partition 目录一并打进 ZIP（见 main.js / backup-pack.js）。
+  var YC_BACKUP_KEYS = { 'yichat-api-keys': 1, 'yichat-default-key': 1, 'cq': 1 };
   function ycIsBackupKey(k) {
-    return !!k && (k.indexOf('yichat') === 0 || k.indexOf('yc-') === 0 || k.indexOf('yc_') === 0 || k === 'cq');
+    return !!k && (!!YC_BACKUP_KEYS[k] || k.indexOf('yichat_accounts_') === 0);
   }
   function ycCollectBackup() {
     var data = {};
@@ -2116,7 +2174,7 @@
     var json = JSON.stringify(payload, null, 1);
     if (window.yichat && window.yichat.exportBackup) {
       window.yichat.exportBackup(json).then(function (r) {
-        if (r && r.ok) ycBackupStatus(L('已导出') + ' ' + n + ' ' + L('项配置') + (r.name ? '：' + r.name : ''));
+        if (r && r.ok) ycBackupStatus(L('已导出') + ' ' + n + ' ' + L('项配置') + (r.partitions ? ' + ' + r.partitions + ' ' + L('账号登录态') : '') + (r.name ? '：' + r.name : ''));
         else if (r && r.canceled) ycBackupStatus(L('已取消导出'));
         else ycBackupStatus(L('导出失败') + '：' + ((r && r.message) || ''), true);
       }, function () { ycBackupStatus(L('导出失败'), true); });
@@ -2142,6 +2200,7 @@
         ycBackupStatus(L('这不是 YiChat 的备份文件'), true); return;
       }
       ycPendingBackup = parsed;
+      ycPendingBackup.hasPartitions = !!r.hasPartitions;
       ycBackupShowConfirm();
     }, function () { ycBackupStatus(L('读取备份失败'), true); });
   }
@@ -2152,7 +2211,7 @@
     var when = String(ycPendingBackup.exportedAt || '').slice(0, 10);
     st.style.color = '';
     st.textContent = '';
-    st.appendChild(document.createTextNode(L('将用备份覆盖当前配置') + '（' + n + ' ' + L('项') + (when ? ' · ' + when : '') + '），' + L('确定恢复吗？') + ' '));
+    st.appendChild(document.createTextNode(L('将用备份覆盖当前配置') + '（' + n + ' ' + L('项') + (when ? ' · ' + when : '') + '）' + (ycPendingBackup.hasPartitions ? L('，含账号登录态，恢复后软件会重启') : '') + '，' + L('确定恢复吗？') + ' '));
     var ok = mkEl('button', 'yc3-keys-btn', L('确认恢复')); ok.setAttribute('data-act', 'backup-confirm'); ok.setAttribute('data-yc', '1');
     var no = mkEl('button', 'yc3-keys-btn', L('取消')); no.setAttribute('data-act', 'backup-cancel'); no.setAttribute('data-yc', '1');
     st.appendChild(ok); st.appendChild(document.createTextNode(' ')); st.appendChild(no);
@@ -2160,15 +2219,24 @@
   function ycBackupApply() {
     if (!ycPendingBackup) return;
     var data = ycPendingBackup.data;
+    var withParts = !!ycPendingBackup.hasPartitions;
     try {
       var kill = [];
       for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (ycIsBackupKey(k) && !(k in data)) kill.push(k); }
       kill.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       Object.keys(data).forEach(function (k) {
-        try { if (data[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, String(data[k])); } catch (e) {}
+        try { if (!ycIsBackupKey(k)) return; if (data[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, String(data[k])); } catch (e) {}
       });
     } catch (e) {}
     ycPendingBackup = null;
+    // 含登录态：配置已写回，再让主进程落标记并重启，启动时换入 partition
+    if (withParts && window.yichat && window.yichat.applyBackupPartitions) {
+      ycBackupStatus(L('恢复完成，正在重启…'));
+      window.yichat.applyBackupPartitions().then(function (r) {
+        if (!r || !r.ok) { ycBackupStatus(L('登录态恢复失败') + '：' + ((r && r.message) || ''), true); setTimeout(function () { try { location.reload(); } catch (e) {} }, 900); }
+      }, function () { ycBackupStatus(L('登录态恢复失败'), true); });
+      return;
+    }
     ycBackupStatus(L('恢复完成，正在重新加载…'));
     setTimeout(function () { try { location.reload(); } catch (e) {} }, 700);
   }
@@ -2380,10 +2448,10 @@
     var bc = mkEl('div', 'yc3-card yc3-backup-card');
     var bcH = mkEl('div', 'yc3-card-h');
     bcH.appendChild(mkEl('b', '', L('数据备份')));
-    bcH.appendChild(mkEl('span', 'yc3-card-s', L('Key · 账号 · 设置')));
+    bcH.appendChild(mkEl('span', 'yc3-card-s', L('Key 与账号登录态')));
     bc.appendChild(bcH);
     var bcB = mkEl('div', 'yc3-backup');
-    bcB.appendChild(mkEl('div', 'yc3-backup-note', L('导出一个文件，含全部 Key、账号与设置；换电脑或重装时导入即可恢复。此文件等于钥匙串，请妥善保管。')));
+    bcB.appendChild(mkEl('div', 'yc3-backup-note', L('导出一个文件，含 API Key、功能默认指定、音色设置与账号登录态；换电脑导入后，账号有机会免扫码直接上线（平台也可能要求重新验证）。此文件等于钥匙串，请妥善保管。')));
     var bcRow = mkEl('div', 'yc3-backup-row');
     var bExp = mkEl('button', 'yc3-keys-btn', L('导出备份')); bExp.setAttribute('data-act', 'backup-export'); bExp.setAttribute('data-yc', '1');
     var bImp = mkEl('button', 'yc3-keys-btn', L('恢复备份')); bImp.setAttribute('data-act', 'backup-import'); bImp.setAttribute('data-yc', '1');
@@ -2398,7 +2466,7 @@
 
     // 页脚
     var foot = mkEl('div', 'yc2-foot');
-    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.7'));
+    foot.appendChild(mkEl('span', 'yc2-foot-l', L('翻译 · 本机数据不上传') + ' · v3.9.9'));
     wb.appendChild(foot);
 
     // 事件委托：卡片被反复重建也不会丢点击
@@ -4621,25 +4689,49 @@
   setInterval(ensureSettingsClose, 1000);
   ensureSettingsClose();
 
-  // —— 设置页「文本转语音」音色选择（3.9.7，用户定版设计）：应用原版只选
-  // Key、音色写死 alloy。按用户过的设计稿落地四样（不搬应用自己的 DOM
-  // 节点，只加我们自己的元素与样式，心跳里持续校准，应用重渲染冲掉也
-  // 能自愈）：①字段标签——Key 下拉与音色下拉上方各一个小标签，不再靠猜；
-  // ②音色下拉分组——optgroup「预置音色」11 个 OpenAI 音色（中文标注）、
-  // 「我的声音」里灰置克隆声 Ivy 占位（Kling 适配落地后点亮，value 是
-  // 占位符、永不发出）；③「试听这个音色」钮——用固定测试句按当前 Key＋
-  // 音色直接合成播放，不动文本框；④行末「当前：Key 名 · 音色」小字，
-  // 选错当场可见。选择存 cq.ttsVoice（与应用默认指定同仓、随备份走）；
-  // 设置页合成调用（bundle 直读 cq）与聊天语音发送（bindTts 的 OpenAI
-  // 路径）都读它，全局生效。语言切换按 data-lang 标记重建。
+  // —— 设置页「文本转语音」音色选择（3.9.7 落地、3.9.8 按条目分模式＋自定义音色）——
+  // 应用原版只选 Key、音色写死 alloy。3.9.7 落地：①Key/音色双标签；
+  // ②音色下拉分组（预置音色＋我的声音）；③试听钮；④「当前：…」小字。
+  // 3.9.8（用户定版：软件不绑死一家接口、不做克隆功能，只做自定义）：
+  // 下拉内容随当前合成条目切换——
+  //   · ElevenLabs 条目（按地址 api.elevenlabs.io 识别）：「我的音色」放
+  //     用户填入的克隆声（任何平台克隆的 voice_id＋自起名），「预置音色」
+  //     放 ElevenLabs 官方 8 个；另有「自定义音色…」就地展开填写。
+  //   · OpenAI 体系条目：11 个预置音色＋「我的声音」组（自定义音色同上，
+  //     值原样透传给端点，中转站自家音色 id 也能填）。
+  //   · MiMo 条目：MiMo 名单（与聊天面板一致）。
+  // 自定义音色存 cq.ttsCustomVoices（[{id, name}]，随备份走）；选择仍存
+  // cq.ttsVoice，全局生效（设置页生成、试听、聊天面板三处同读）。
   var TTS_VOICE_OPTS = [
     ['alloy', '中性·平衡'], ['ash', '男声·温和'], ['ballad', '男声·抒情'],
     ['coral', '女声·亲切'], ['echo', '男声·清晰'], ['fable', '男声·故事感'],
     ['nova', '女声·活力'], ['onyx', '男声·低沉'], ['sage', '女声·沉稳'],
     ['shimmer', '女声·明亮'], ['verse', '男声·朗诵']
   ];
+  var EL_VOICE_OPTS = [
+    ['21m00Tcm4TlvDq8ikWAM', 'Rachel', '女声·旁白'], ['pNInz6obpgDQGcFmaJgB', 'Adam', '男声·沉稳'],
+    ['EXAVITQu4vr4xnSDxMaL', 'Bella', '女声·明亮'], ['ErXwobaYiN019PkySvjV', 'Antoni', '男声·温和'],
+    ['MF3mGyEYCl7XYWbV9V6O', 'Elli', '女声·年轻'], ['TxGEqnHWrfWFTfGW9XjX', 'Josh', '男声·年轻'],
+    ['VR6AewLTigWG4xSOukaG', 'Arnold', '男声·磁性'], ['yoZ06aMxZJJ28mfd3POQ', 'Sam', '男声·美式']
+  ];
+  var MIMO_VOICE_OPTS = ['茉莉', '冰糖', 'Mia', 'Chloe', '苏打', '白桦', 'Milo', 'Dean'];
   function ycTtsVoiceStored() {
     try { var v = JSON.parse(localStorage.getItem('cq') || '{}').ttsVoice; return v ? String(v) : ''; } catch (e) { return ''; }
+  }
+  function ycSetTtsVoice(v) {
+    try { var cq = {}; try { cq = JSON.parse(localStorage.getItem('cq') || '{}'); } catch (e) {} cq.ttsVoice = v; localStorage.setItem('cq', JSON.stringify(cq)); } catch (e) {}
+  }
+  function ycTtsCustoms() {
+    try { var a = JSON.parse(localStorage.getItem('cq') || '{}').ttsCustomVoices; return Array.isArray(a) ? a.filter(function (x) { return x && x.id; }) : []; } catch (e) { return []; }
+  }
+  function ycSetTtsCustoms(a) {
+    try { var cq = {}; try { cq = JSON.parse(localStorage.getItem('cq') || '{}'); } catch (e) {} cq.ttsCustomVoices = a; localStorage.setItem('cq', JSON.stringify(cq)); } catch (e) {}
+  }
+  function ycTtsEntryMode(entry) {
+    if (!entry) return 'openai';
+    try { if (new URL(String(entry.baseUrl || '')).hostname.toLowerCase() === 'api.elevenlabs.io') return 'elevenlabs'; } catch (e) {}
+    if (/mimo/i.test(String(entry.ttsModel || entry.model || ''))) return 'mimo';
+    return 'openai';
   }
   function ycTtsSelectedEntry() {
     try {
@@ -4649,6 +4741,10 @@
       for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
     } catch (e) {}
     return ttsEntry();
+  }
+  function ycCustomLabel(c) {
+    var id = String(c.id || '');
+    return String(c.name || id) + ' · ' + (id.length > 10 ? id.slice(0, 6) + '…' : id);
   }
   var ycAuditionBusy = false;
   function ycTtsAudition() {
@@ -4670,23 +4766,80 @@
       }
     }).catch(function () { ycAuditionBusy = false; });
   }
+  // —— 自定义音色编辑行（就地展开，不弹窗）：填 voice_id＋名字，保存即用 ——
+  var ycCustomEditing = null; // 正在编辑的自定义 id；''=新建；null=未打开
+  function ycCloseCustomEditor() {
+    ycCustomEditing = null;
+    var ed = document.getElementById('yc-tts-custom');
+    if (ed) ed.style.display = 'none';
+  }
+  function ycOpenCustomEditor(editId) {
+    var panel = document.querySelector('[data-t="tts-key-select"]');
+    panel = panel && panel.parentElement && panel.parentElement.parentElement;
+    var ed = document.getElementById('yc-tts-custom');
+    if (!panel || !ed) return;
+    var c = null;
+    ycTtsCustoms().forEach(function (x) { if (String(x.id) === String(editId || '')) c = x; });
+    ycCustomEditing = c ? String(c.id) : '';
+    document.getElementById('yc-tts-cid').value = c ? String(c.id) : '';
+    document.getElementById('yc-tts-cname').value = c ? String(c.name || '') : '';
+    document.getElementById('yc-tts-cdel').style.display = c ? '' : 'none';
+    ed.style.display = 'flex';
+  }
+  function ycEnsureCustomEditor(panel, row) {
+    var ed = document.getElementById('yc-tts-custom');
+    if (ed && ed.parentElement === panel) return ed;
+    if (ed && ed.parentNode) ed.parentNode.removeChild(ed);
+    ed = document.createElement('div');
+    ed.id = 'yc-tts-custom';
+    ed.style.cssText = 'display:none;gap:8px;align-items:center;margin:2px 0 8px;flex-wrap:wrap;';
+    ed.innerHTML =
+      '<input id="yc-tts-cid" type="text" style="flex:2;min-width:220px;height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 10px;font-size:13.5px;" />' +
+      '<input id="yc-tts-cname" type="text" style="flex:1;min-width:110px;height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 10px;font-size:13.5px;" />' +
+      '<button id="yc-tts-csave" type="button" style="height:32px;border:none;border-radius:6px;padding:0 16px;font-size:13.5px;background:#1677ff;color:#fff;cursor:pointer;"></button>' +
+      '<button id="yc-tts-ccancel" type="button" style="height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 14px;font-size:13.5px;background:#fff;color:rgba(0,0,0,.88);cursor:pointer;"></button>' +
+      '<button id="yc-tts-cdel" type="button" style="height:32px;border:1px solid #ffccc7;border-radius:6px;padding:0 14px;font-size:13.5px;background:#fff;color:#cf1322;cursor:pointer;display:none;"></button>';
+    panel.insertBefore(ed, row.nextSibling);
+    document.getElementById('yc-tts-cid').placeholder = L('粘贴 voice_id（如在 ElevenLabs 克隆页复制）');
+    document.getElementById('yc-tts-cname').placeholder = L('起个名（如 Ivy）');
+    document.getElementById('yc-tts-csave').textContent = L('保存');
+    document.getElementById('yc-tts-ccancel').textContent = L('取消');
+    document.getElementById('yc-tts-cdel').textContent = L('删除');
+    document.getElementById('yc-tts-csave').addEventListener('click', function () {
+      var id = document.getElementById('yc-tts-cid').value.trim();
+      var name = document.getElementById('yc-tts-cname').value.trim();
+      if (id.length < 6) { toast('⚠️ ' + L('voice_id 太短，检查一下有没有粘全'), true); return; }
+      var list = ycTtsCustoms().filter(function (x) { return String(x.id) !== String(ycCustomEditing) && String(x.id) !== id; });
+      list.push({ id: id, name: name || id });
+      ycSetTtsCustoms(list);
+      ycSetTtsVoice(id);
+      ycCloseCustomEditor();
+    });
+    document.getElementById('yc-tts-ccancel').addEventListener('click', ycCloseCustomEditor);
+    document.getElementById('yc-tts-cdel').addEventListener('click', function () {
+      var list = ycTtsCustoms().filter(function (x) { return String(x.id) !== String(ycCustomEditing); });
+      ycSetTtsCustoms(list);
+      if (ycTtsVoiceStored() === String(ycCustomEditing)) ycSetTtsVoice('');
+      ycCloseCustomEditor();
+    });
+    return ed;
+  }
   function ensureTtsVoice() {
     try {
       var keySel = document.querySelector('[data-t="tts-key-select"]');
       var sel = document.getElementById('yc-tts-voice');
       if (!keySel || !keySel.parentElement) {
-        ['yc-tts-voice', 'yc-tts-key-lab', 'yc-tts-voice-lab', 'yc-tts-audition', 'yc-tts-cur'].forEach(function (id) {
+        ['yc-tts-voice', 'yc-tts-key-lab', 'yc-tts-voice-lab', 'yc-tts-audition', 'yc-tts-cur', 'yc-tts-custom', 'yc-tts-manage'].forEach(function (id) {
           var n = document.getElementById(id);
           if (n && n.parentNode) n.parentNode.removeChild(n);
         });
+        ycCustomEditing = null;
         return;
       }
       var row = keySel.parentElement;
       var lang = curLang();
-      // 行样式：给标签留出上方空间（应用重渲染会冲掉行内样式，心跳重应用）
       row.style.position = 'relative';
       row.style.paddingTop = '22px';
-      // 区块分隔：小标题上方加分隔线，与 Key 表格分开
       var panel = row.parentElement;
       if (panel) {
         var sub = panel.querySelector('.set-sub-title');
@@ -4705,48 +4858,85 @@
       }
       var keyLab = mkLabel('yc-tts-key-lab', L('合成 Key'));
       keyLab.style.left = keySel.offsetLeft + 'px';
-      // —— 音色 select（带分组）——
-      if (!sel || sel.parentElement !== row || sel.getAttribute('data-lang') !== lang) {
+      // —— 音色 select：内容随条目模式＋自定义清单签名变化时重建 ——
+      var entry = null;
+      try { entry = ycTtsSelectedEntry(); } catch (e) {}
+      var mode = ycTtsEntryMode(entry);
+      var customs = ycTtsCustoms();
+      var sig = mode + '|' + lang + '|' + customs.map(function (c) { return c.id; }).join(',');
+      if (!sel || sel.parentElement !== row || sel.getAttribute('data-sig') !== sig) {
         if (sel && sel.parentNode) sel.parentNode.removeChild(sel);
         sel = document.createElement('select');
         sel.id = 'yc-tts-voice';
         sel.className = 'yc-tts-voice-sel';
-        sel.setAttribute('data-lang', lang);
+        sel.setAttribute('data-sig', sig);
         sel.title = L('音色');
         sel.style.cssText = 'height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 8px;font-size:14px;background:#fff;color:rgba(0,0,0,.88);max-width:240px;flex:none;';
-        var g1 = document.createElement('optgroup');
-        g1.label = L('预置音色');
-        TTS_VOICE_OPTS.forEach(function (pair) {
-          var op = document.createElement('option');
-          op.value = pair[0];
-          op.textContent = L(pair[1]) + ' · ' + pair[0];
-          g1.appendChild(op);
-        });
-        sel.appendChild(g1);
-        var g2 = document.createElement('optgroup');
-        g2.label = L('我的声音');
-        var cloneOp = document.createElement('option');
-        cloneOp.value = '__clone__';
-        cloneOp.disabled = true;
-        cloneOp.textContent = L('我的克隆声 · Ivy（明天接入）');
-        g2.appendChild(cloneOp);
-        sel.appendChild(g2);
-        sel.value = ycTtsVoiceStored() || 'alloy';
+        function addCustomGroup(gLabel) {
+          var g = document.createElement('optgroup');
+          g.label = L(gLabel);
+          customs.forEach(function (c) {
+            var op = document.createElement('option');
+            op.value = String(c.id);
+            op.textContent = ycCustomLabel(c);
+            g.appendChild(op);
+          });
+          var add = document.createElement('option');
+          add.value = '__custom__';
+          add.textContent = L('＋ 自定义音色…');
+          g.appendChild(add);
+          sel.appendChild(g);
+        }
+        if (mode === 'mimo') {
+          MIMO_VOICE_OPTS.forEach(function (v) {
+            var op = document.createElement('option');
+            op.value = v; op.textContent = v;
+            sel.appendChild(op);
+          });
+        } else if (mode === 'elevenlabs') {
+          addCustomGroup('我的音色');
+          var gEl = document.createElement('optgroup');
+          gEl.label = L('预置音色');
+          EL_VOICE_OPTS.forEach(function (p) {
+            var op = document.createElement('option');
+            op.value = p[0];
+            op.textContent = p[1] + ' · ' + L(p[2]);
+            gEl.appendChild(op);
+          });
+          sel.appendChild(gEl);
+        } else {
+          var g1 = document.createElement('optgroup');
+          g1.label = L('预置音色');
+          TTS_VOICE_OPTS.forEach(function (pair) {
+            var op = document.createElement('option');
+            op.value = pair[0];
+            op.textContent = L(pair[1]) + ' · ' + pair[0];
+            g1.appendChild(op);
+          });
+          sel.appendChild(g1);
+          addCustomGroup('我的声音');
+        }
         sel.addEventListener('change', function () {
-          try {
-            var cq = {};
-            try { cq = JSON.parse(localStorage.getItem('cq') || '{}'); } catch (e) {}
-            cq.ttsVoice = sel.value;
-            localStorage.setItem('cq', JSON.stringify(cq));
-          } catch (e) {}
+          if (sel.value === '__custom__') {
+            sel.value = ycTtsVoiceStored() || (mode === 'elevenlabs' ? EL_VOICE_OPTS[0][0] : mode === 'mimo' ? '茉莉' : 'alloy');
+            ycOpenCustomEditor('');
+            return;
+          }
+          ycSetTtsVoice(sel.value);
         });
         row.insertBefore(sel, keySel.nextSibling);
+        var want = ycTtsVoiceStored();
+        var has = false;
+        for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === want) { has = true; break; }
+        sel.value = has ? want : (mode === 'elevenlabs' ? (customs.length ? String(customs[0].id) : EL_VOICE_OPTS[0][0]) : mode === 'mimo' ? '茉莉' : 'alloy');
       }
-      var cur = ycTtsVoiceStored() || 'alloy';
-      if (sel.value !== cur && document.activeElement !== sel) sel.value = cur;
+      var cur = ycTtsVoiceStored();
+      if (cur && sel.value !== cur && document.activeElement !== sel && ycCustomEditing === null) {
+        for (var j = 0; j < sel.options.length; j++) if (sel.options[j].value === cur) { sel.value = cur; break; }
+      }
       var voiceLab = mkLabel('yc-tts-voice-lab', L('音色'));
       voiceLab.style.left = sel.offsetLeft + 'px';
-      // —— 试听钮：放在「生成语音」之后 ——
+      // —— 试听钮＋管理钮：放在「生成语音」之后 ——
       var genBtn = row.querySelector('[data-t="tts-generate"]');
       var aud = document.getElementById('yc-tts-audition');
       if (genBtn && (!aud || aud.parentElement !== row)) {
@@ -4759,6 +4949,26 @@
         aud.addEventListener('click', ycTtsAudition);
         row.insertBefore(aud, genBtn.nextSibling);
       }
+      var man = document.getElementById('yc-tts-manage');
+      if (aud && customs.length && mode !== 'mimo' && (!man || man.parentElement !== row)) {
+        if (man && man.parentNode) man.parentNode.removeChild(man);
+        man = document.createElement('button');
+        man.id = 'yc-tts-manage';
+        man.type = 'button';
+        man.textContent = L('管理音色');
+        man.style.cssText = 'height:32px;border:1px solid #d9d9d9;border-radius:6px;padding:0 14px;font-size:14px;background:#fff;color:rgba(0,0,0,.88);cursor:pointer;flex:none;';
+        man.addEventListener('click', function () {
+          var curId = ycTtsVoiceStored();
+          var target = '';
+          ycTtsCustoms().forEach(function (c) { if (String(c.id) === curId) target = curId; });
+          if (!target && ycTtsCustoms().length) target = String(ycTtsCustoms()[0].id);
+          ycOpenCustomEditor(target);
+        });
+        row.insertBefore(man, aud.nextSibling);
+      }
+      if (man && (!customs.length || mode === 'mimo')) { man.parentNode && man.parentNode.removeChild(man); }
+      // —— 自定义编辑行 ——
+      if (panel) ycEnsureCustomEditor(panel, row);
       // —— 当前组合小字：行后一行 ——
       var curLine = document.getElementById('yc-tts-cur');
       if (!curLine || curLine.parentElement !== panel) {
@@ -4768,11 +4978,7 @@
         curLine.style.cssText = 'font-size:12px;color:rgba(0,0,0,.45);margin:2px 0 6px;';
         panel.insertBefore(curLine, row.nextSibling);
       }
-      var keyName = '';
-      try {
-        var e2 = ycTtsSelectedEntry();
-        keyName = (e2 && e2.name) || '';
-      } catch (e) {}
+      var keyName = (entry && entry.name) || '';
       var voiceText = '';
       if (sel.selectedIndex >= 0) voiceText = sel.options[sel.selectedIndex].textContent;
       var curText = L('当前') + (lang === 'en' ? ': ' : '：') + keyName + (keyName ? ' · ' : '') + voiceText;

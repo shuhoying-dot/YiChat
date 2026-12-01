@@ -82,6 +82,7 @@ contextBridge.exposeInMainWorld('yichat', {
   // 配置备份导出/恢复（2026-11-23，3.8.9）：主进程弹对话框读写备份文件
   exportBackup: (json) => ipcRenderer.invoke('yichat:export-backup', { json: String(json || '') }),
   importBackup: () => ipcRenderer.invoke('yichat:import-backup'),
+  applyBackupPartitions: () => ipcRenderer.invoke('yichat:apply-backup-partitions'),
   // 今日翻译统计（2026-10-31）：主页「今日概览」用，只读本机计数
   getDailyStats: () => ipcRenderer.invoke('yichat:daily-stats'),
   // 性能监控真实指标（2026-11-22，3.8.1）：主进程 app.getAppMetrics 聚合，性能页每 2 秒拉一次
