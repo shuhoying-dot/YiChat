@@ -113,6 +113,27 @@ overlay 正常扫描、翻译成功。改为只认主框架真失败：isMainFra
 - bundle 两处版本串此前滞留在 3.9.8，本版与 package.json/title/tweak
 页脚一并对齐 3.9.11，五处一致、不变量校验全过。
 
+## 3.9.12 账号列表滚动修复 + Meta 头像探针（asar MD5 e69b42fd22aeab2b6d959ea7bb4afc12）
+
+- CSS（patch-ui5.js）：账号多时默认分组竖排显示不全（真机 2026-12-25：
+Telegram 8 个账号只显示 7 个，置顶能看见、窄条能看见、展开/最大化不完整；
+WhatsApp 多账号同样）。根因：.sess-side 是 flex column，但分组外层 div
+无 flex/min-height:0 约束，.sess-acc-list 的 overflow-y:auto 被内容撑开
+永不触发，超出面板的卡片被裁且无滚动。修法全局规则（不分平台）：
+.sess-side>div:has(>.sess-acc-list) 与 .sess-acc-list 加 flex/min-height:0
+让列表内部滚动，窄条 .yc-narrow-cards 同补。fixture 真实 CSS+DOM 复现
+（760px 高 7 张刚好、8 张第 8 张被裁 canScroll=false）→ 修复后可滚到达、
+7 张布局不变、多分组与 WA .wa 卡片均可达。
+- OVERLAY Meta 头像探针：账号卡本人资料 reader 只接了 Telegram/WhatsApp
+（YC_SELF_READERS），Meta Business 新号头像空白源于未接、无页面结构快照
+按铁律不猜锚点。本版加只读探针 ycMetaAvatarProbe：metabiz/facebook/
+messenger 每会话一次把顶部/左侧方形小图候选写进
+selfDbg.lastMetaAvatarProbe 随 overlay-diag 回传，拿到真机结构后再接
+reader。头像本身本版未修好，待用户导出 Meta 页结构快照。
+- 版本五处统一 3.9.12；不变量全过；回归 44/44 两轮（源码 dist＋成品
+asar 解出 dist）；成品实测零报错、#yc-wb 在位。真机验收点：8 个账号时
+第八个能滚动看到。
+
 ## 版本号五处（每版必改、必须一致，check_invariants.py 校验）
 
 package.json 的 version；dist/index.html 的 <title>；TWEAK 页脚「· vX.Y.Z」；

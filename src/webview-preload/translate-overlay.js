@@ -3265,8 +3265,39 @@
       ycSelfSend(got);
     });
   }
+  // 3.9.12：Meta 系（metabiz/facebook/messenger）尚无本人资料 reader——
+  // 账号卡头像只接了 Telegram/WhatsApp（YC_SELF_READERS），Meta 新号头像
+  // 空白即源于此。按铁律只读已验结构+本人锚点、无快照不猜：本探针每会话
+  // 一次把页面顶部/左侧方形小图候选（位置、alt、最近可点祖先的 aria-label）
+  // 写进 selfDbg.lastMetaAvatarProbe，随 overlay-diag 日志回传，拿到真机
+  // 结构证据后再接 reader。只记录、不回传资料、不点任何东西。
+  var ycMetaProbeDone = false;
+  function ycMetaAvatarProbe() {
+    if (ycMetaProbeDone) return;
+    var k = ycCaptureKey();
+    if (k !== 'metabiz' && k !== 'facebook' && k !== 'messenger') return;
+    var imgs = document.querySelectorAll('img');
+    var out = [];
+    for (var i = 0; i < imgs.length && out.length < 12; i++) {
+      var r = imgs[i].getBoundingClientRect();
+      if (r.width < 20 || r.width > 64 || Math.abs(r.width - r.height) > 6) continue;
+      if (r.top > 140 && r.left > 340) continue;
+      var anc = imgs[i].closest('button, a, [role="button"], [role="link"]');
+      var src = imgs[i].currentSrc || imgs[i].src || '';
+      out.push({
+        x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width),
+        alt: String(imgs[i].alt || '').slice(0, 40),
+        aria: anc ? String(anc.getAttribute('aria-label') || '').slice(0, 60) : '',
+        src: src.split('?')[0].slice(-60)
+      });
+    }
+    if (!out.length) return;
+    ycMetaProbeDone = true;
+    ycSelfNote('lastMetaAvatarProbe', out);
+    ycSelfDbg('meta:avatar-probe:' + out.length);
+  }
   function ycSelfTick() {
-    try { if (!ipc || !ipc.sendToHost || ycSelfBusy) return; ycSelfRead(); } catch (e) { ycSelfBusy = false; }
+    try { if (!ipc || !ipc.sendToHost || ycSelfBusy) return; ycMetaAvatarProbe(); ycSelfRead(); } catch (e) { ycSelfBusy = false; }
   }
 
   // —— 闲时自动打开本人资料：每页加载成功前最多 3 次，闲置 8 秒才动，读完关回去 ——

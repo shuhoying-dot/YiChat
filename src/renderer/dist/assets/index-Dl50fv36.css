@@ -2445,3 +2445,9 @@ body.yc-side-narrow .sess-side>* {display:none!important}
 .yc3-backup-note{font-size:12px;line-height:1.55;color:#8494a7;padding:2px 0 8px}
 .yc3-backup-row{display:flex;gap:8px}
 .yc3-backup-status{font-size:12px;line-height:1.5;padding-top:8px;min-height:14px}
+
+/* —— 3.9.12：账号列表内部滚动（分组容器+列表 flex 约束，防多账号裁切） —— */
+.sess-side>div:has(>.sess-acc-list){display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
+.sess-side>div:has(>.sess-acc-list)>.sess-group-head{flex:none}
+.sess-acc-list{flex:1 1 auto;min-height:0;overflow-y:auto}
+#yc-narrow-col .yc-narrow-cards{flex:1 1 auto;min-height:0}
