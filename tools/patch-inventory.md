@@ -139,6 +139,21 @@ reader。头像本身本版未修好，待用户导出 Meta 页结构快照。
 asar 解出 dist）；成品实测零报错、#yc-wb 在位。真机验收点：8 个账号时
 第八个能滚动看到。
 
+## 3.9.13 Meta Business 本人头像 reader（asar MD5 83c302d4bf19f9c8153a6b328e6842a1）
+
+- OVERLAY 新增 ycReadMetaBiz 并注册进 YC_SELF_READERS.metabiz：锚点为
+左轨「切换账户」钮（aria-label 语义匹配，含繁体/英文变体）内的方形
+小图，左轨位置（left<=120）与尺寸（16-64 方形）为辅，找不到静默不写。
+证据：2026-12-25 真机探针 lastMetaAvatarProbe 唯一候选 x=16,y=82,w=24,
+aria="切换账户"，src 为 fbcdn 头像 jpg，日志重复 26 次稳定；客户头像在
+收件箱列表区且无此 aria。只回头像不回名字（avatar-only），经既有
+ycAvatarFromEl 转 data:image/、ycSelfSend 回传。
+- 探针 ycMetaAvatarProbe 保留给尚无 reader 的 facebook/messenger，
+metabiz 不再跑探针。
+- fixture（真实 reader 代码+探针证据 DOM）：选中切换账户头像、不误选
+客户头像与右侧同 aria 诱饵、无锚点不写。
+- 版本五处统一 3.9.13。真机验收点：Meta 账号卡头像是否显示。
+
 ## 版本号五处（每版必改、必须一致，check_invariants.py 校验）
 
 package.json 的 version；dist/index.html 的 <title>；TWEAK 页脚「· vX.Y.Z」；

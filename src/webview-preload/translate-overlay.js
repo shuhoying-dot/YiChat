@@ -3246,7 +3246,29 @@
     return null;
   }
 
-  var YC_SELF_READERS = { telegram: ycReadTelegram, whatsapp: ycReadWhatsApp };
+  // —— Meta Business（3.9.13）：左轨「切换账户」钮内的方形小图即当前
+  // 账号/主页头像。证据：2026-12-25 真机探针 lastMetaAvatarProbe 唯一
+  // 候选 x=16,y=82,w=24,aria="切换账户"，src 为 fbcdn 头像 jpg，日志
+  // 重复 26 次稳定；收件箱客户头像在列表区且无此 aria。锚点以语义
+  // aria 为主、左轨位置与方形尺寸为辅，找不到静默不写，绝不靠坐标猜。
+  var YC_META_SWITCH_LABELS = ['切换账户', '切換帳戶', '切换账号', '切換帳號', 'switch account', 'switch accounts'];
+  function ycReadMetaBiz() {
+    var imgs = document.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var anc = imgs[i].closest('button, a, [role="button"], [role="link"]');
+      if (!anc) continue;
+      var aria = String(anc.getAttribute('aria-label') || '').trim().toLowerCase();
+      if (YC_META_SWITCH_LABELS.indexOf(aria) < 0) continue;
+      var r = imgs[i].getBoundingClientRect();
+      if (r.width < 16 || r.width > 64 || Math.abs(r.width - r.height) > 6) continue;
+      if (r.left > 120) continue;
+      ycSelfDbg('metabiz:switch-avatar');
+      return { name: '', phone: '', avatarEl: imgs[i] };
+    }
+    return null;
+  }
+
+  var YC_SELF_READERS = { telegram: ycReadTelegram, whatsapp: ycReadWhatsApp, metabiz: ycReadMetaBiz };
 
   function ycSelfRead() {
     var reader = YC_SELF_READERS[ycCaptureKey()];
@@ -3265,17 +3287,15 @@
       ycSelfSend(got);
     });
   }
-  // 3.9.12：Meta 系（metabiz/facebook/messenger）尚无本人资料 reader——
-  // 账号卡头像只接了 Telegram/WhatsApp（YC_SELF_READERS），Meta 新号头像
-  // 空白即源于此。按铁律只读已验结构+本人锚点、无快照不猜：本探针每会话
-  // 一次把页面顶部/左侧方形小图候选（位置、alt、最近可点祖先的 aria-label）
-  // 写进 selfDbg.lastMetaAvatarProbe，随 overlay-diag 日志回传，拿到真机
-  // 结构证据后再接 reader。只记录、不回传资料、不点任何东西。
+  // 3.9.12 探针，3.9.13 起 metabiz 已凭其证据接上 reader（见
+  // ycReadMetaBiz），探针保留给尚无 reader 的 facebook/messenger：
+  // 每会话一次把顶部/左侧方形小图候选写进 selfDbg.lastMetaAvatarProbe
+  // 随 overlay-diag 回传。只记录、不回传资料、不点任何东西。
   var ycMetaProbeDone = false;
   function ycMetaAvatarProbe() {
     if (ycMetaProbeDone) return;
     var k = ycCaptureKey();
-    if (k !== 'metabiz' && k !== 'facebook' && k !== 'messenger') return;
+    if (k !== 'facebook' && k !== 'messenger') return;
     var imgs = document.querySelectorAll('img');
     var out = [];
     for (var i = 0; i < imgs.length && out.length < 12; i++) {
