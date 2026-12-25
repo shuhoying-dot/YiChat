@@ -113,7 +113,12 @@ overlay 正常扫描、翻译成功。改为只认主框架真失败：isMainFra
 - bundle 两处版本串此前滞留在 3.9.8，本版与 package.json/title/tweak
 页脚一并对齐 3.9.11，五处一致、不变量校验全过。
 
-## 3.9.12 账号列表滚动修复 + Meta 头像探针（asar MD5 e69b42fd22aeab2b6d959ea7bb4afc12）
+## 3.9.12 账号列表滚动修复 + Meta 头像探针 + Meta 已验证标记（asar MD5 5abe913e8e9fc693ea3da8e64021e119）
+
+- TWEAK 主页「已验证」名单 YC_VERIFIED_PLATS 加 metabiz（用户
+2026-12-25 真机确认 Meta Business 登录且翻译正常后批准）。口径注意：
+原定义「已验证＝翻译+资料抓取验到底」，Meta 本人资料/头像抓取尚未
+接通，此标记对 Meta 只代表登录+翻译已验，代码注释已注明。
 
 - CSS（patch-ui5.js）：账号多时默认分组竖排显示不全（真机 2026-12-25：
 Telegram 8 个账号只显示 7 个，置顶能看见、窄条能看见、展开/最大化不完整；

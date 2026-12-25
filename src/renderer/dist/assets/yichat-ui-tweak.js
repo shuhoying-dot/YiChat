@@ -2851,7 +2851,10 @@
     }
 
     // 平台状态（已验证＝翻译+资料抓取在真机验到底的平台，2026-11-23 3.8.9 明示）
-    var YC_VERIFIED_PLATS = { telegram: 1, whatsapp: 1, whatsappbiz: 1 };
+    // 2026-12-25 用户真机确认 Meta Business 登录且翻译正常，批准加入已验证；
+    // 注意 metabiz 本人资料/头像抓取尚未接通（见 overlay 探针），此标记
+    // 对 Meta 只代表登录+翻译已验，不代表头像抓取已验。
+    var YC_VERIFIED_PLATS = { telegram: 1, whatsapp: 1, whatsappbiz: 1, metabiz: 1 };
     var pbox = wb.querySelector('.yc3-plats');
     if (pbox) {
       var unByPlat = {};
